@@ -1,0 +1,29 @@
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { Layout } from './components/Layout';
+import { Home } from './pages/Home';
+import { Templates } from './pages/Templates';
+import { TemplateDetail } from './pages/TemplateDetail';
+import { Sites } from './pages/Sites';
+import { SiteBodForm } from './pages/SiteBodForm';
+import { Standards } from './pages/Standards';
+import { RackTypes } from './pages/RackTypes';
+
+export default function App() {
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route element={<Layout />}>
+          <Route index element={<Home />} />
+          <Route path="templates" element={<Templates />} />
+          <Route path="templates/:id" element={<TemplateDetail />} />
+          <Route path="sites" element={<Sites />} />
+          <Route path="sites/new" element={<SiteBodForm />} />
+          <Route path="sites/:id" element={<SiteBodForm />} />
+          <Route path="standards" element={<Standards />} />
+          <Route path="rack-types" element={<RackTypes />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Route>
+      </Routes>
+    </BrowserRouter>
+  );
+}

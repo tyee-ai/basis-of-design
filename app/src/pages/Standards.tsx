@@ -1,0 +1,442 @@
+import { useState } from 'react';
+import type { FormEvent } from 'react';
+import { useAppStore, useStoreActions } from '../hooks/useStore';
+import { Toast } from '../components/Toast';
+import type {
+  CduTopology,
+  CoolingMode,
+  GpuRail,
+  ProjectStandards,
+  SuBaseline,
+} from '../types/models';
+
+const COOLING: CoolingMode[] = ['liquid', 'air', 'hybrid'];
+const CDU: CduTopology[] = [
+  'in-rack',
+  'end-of-row',
+  'perimeter',
+  'none (air-only)',
+];
+const RAILS: GpuRail[] = ['Rack Server / HGX', 'Rack Scale (NVL72)'];
+
+export function Standards() {
+  const store = useAppStore();
+  const actions = useStoreActions();
+  const [form, setForm] = useState<ProjectStandards>(() =>
+    structuredClone(store.standards),
+  );
+  const [toast, setToast] = useState<string | null>(null);
+
+  function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    const saved = actions.saveStandards(form);
+    setForm(structuredClone(saved));
+    setToast('Standards saved');
+  }
+
+  function updateBaseline(index: number, patch: Partial<SuBaseline>) {
+    setForm((f) => {
+      const suBaselines = f.suBaselines.map((b, i) =>
+        i === index ? { ...b, ...patch } : b,
+      );
+      return { ...f, suBaselines };
+    });
+  }
+
+  function addBaseline() {
+    setForm((f) => ({
+      ...f,
+      suBaselines: [
+        ...f.suBaselines,
+        {
+          rail: 'Rack Server / HGX',
+          family: '',
+          nodesPerSu: 0,
+          gpusPerSu: 0,
+        },
+      ],
+    }));
+  }
+
+  function removeBaseline(index: number) {
+    setForm((f) => ({
+      ...f,
+      suBaselines: f.suBaselines.filter((_, i) => i !== index),
+    }));
+  }
+
+  return (
+    <div>
+      <div className="page-header">
+        <div>
+          <h1>Standards &amp; defaults</h1>
+          <p className="lede">
+            Project-wide plane naming, SU baselines by GPU family, and coolant /
+            CDU conventions. Seeded from project preferences and{' '}
+            <span className="mono">docs/bod-template</span>.
+          </p>
+        </div>
+      </div>
+
+      <form className="stack" onSubmit={onSubmit}>
+        <div className="panel">
+          <h2>Network plane naming</h2>
+          <p className="panel-meta">
+            Canonical labels used across every BoD. Keep these stable.
+          </p>
+          <div className="grid-2">
+            <div className="field">
+              <label htmlFor="fe">Front-end label</label>
+              <input
+                id="fe"
+                value={form.planeNaming.frontEnd}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    planeNaming: {
+                      ...form.planeNaming,
+                      frontEnd: e.target.value,
+                    },
+                  })
+                }
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="feRole">Front-end role</label>
+              <input
+                id="feRole"
+                value={form.planeNaming.frontEndRole}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    planeNaming: {
+                      ...form.planeNaming,
+                      frontEndRole: e.target.value,
+                    },
+                  })
+                }
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="ew">East-West label</label>
+              <input
+                id="ew"
+                value={form.planeNaming.eastWest}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    planeNaming: {
+                      ...form.planeNaming,
+                      eastWest: e.target.value,
+                    },
+                  })
+                }
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="ewRole">East-West role</label>
+              <input
+                id="ewRole"
+                value={form.planeNaming.eastWestRole}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    planeNaming: {
+                      ...form.planeNaming,
+                      eastWestRole: e.target.value,
+                    },
+                  })
+                }
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="mgmt">Management label</label>
+              <input
+                id="mgmt"
+                value={form.planeNaming.management}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    planeNaming: {
+                      ...form.planeNaming,
+                      management: e.target.value,
+                    },
+                  })
+                }
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="mgmtRole">Management role</label>
+              <input
+                id="mgmtRole"
+                value={form.planeNaming.managementRole}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    planeNaming: {
+                      ...form.planeNaming,
+                      managementRole: e.target.value,
+                    },
+                  })
+                }
+              />
+            </div>
+          </div>
+        </div>
+
+        <div className="panel">
+          <div className="section-title" style={{ marginTop: 0 }}>
+            <h2 style={{ margin: 0 }}>SU baselines by GPU family</h2>
+            <button type="button" className="btn" onClick={addBaseline}>
+              Add row
+            </button>
+          </div>
+          <p className="panel-meta">
+            Do not invent alternate SU sizes in site copies without an explicit
+            foundation override.
+          </p>
+          <div className="table-wrap">
+            <table className="data">
+              <thead>
+                <tr>
+                  <th>Rail</th>
+                  <th>Family</th>
+                  <th>Nodes / SU</th>
+                  <th>Racks / SU</th>
+                  <th>GPUs / SU</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {form.suBaselines.map((b, i) => (
+                  <tr key={i}>
+                    <td>
+                      <select
+                        value={b.rail}
+                        onChange={(e) =>
+                          updateBaseline(i, {
+                            rail: e.target.value as GpuRail,
+                          })
+                        }
+                      >
+                        {RAILS.map((r) => (
+                          <option key={r} value={r}>
+                            {r}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                    <td>
+                      <input
+                        value={b.family}
+                        onChange={(e) =>
+                          updateBaseline(i, { family: e.target.value })
+                        }
+                      />
+                    </td>
+                    <td>
+                      <input
+                        type="number"
+                        value={b.nodesPerSu ?? ''}
+                        onChange={(e) =>
+                          updateBaseline(i, {
+                            nodesPerSu: e.target.value
+                              ? Number(e.target.value)
+                              : undefined,
+                          })
+                        }
+                      />
+                    </td>
+                    <td>
+                      <input
+                        type="number"
+                        value={b.racksPerSu ?? ''}
+                        onChange={(e) =>
+                          updateBaseline(i, {
+                            racksPerSu: e.target.value
+                              ? Number(e.target.value)
+                              : undefined,
+                          })
+                        }
+                      />
+                    </td>
+                    <td>
+                      <input
+                        type="number"
+                        value={b.gpusPerSu}
+                        onChange={(e) =>
+                          updateBaseline(i, {
+                            gpusPerSu: Number(e.target.value) || 0,
+                          })
+                        }
+                      />
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-danger"
+                        onClick={() => removeBaseline(i)}
+                      >
+                        Remove
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div className="panel">
+          <h2>Coolant &amp; CDU conventions</h2>
+          <div className="grid-3">
+            <div className="field">
+              <label htmlFor="cMode">Default cooling mode</label>
+              <select
+                id="cMode"
+                value={form.cooling.coolingMode}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    cooling: {
+                      ...form.cooling,
+                      coolingMode: e.target.value as CoolingMode,
+                    },
+                  })
+                }
+              >
+                {COOLING.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="coolant">Coolant</label>
+              <input
+                id="coolant"
+                value={form.cooling.coolant}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    cooling: { ...form.cooling, coolant: e.target.value },
+                  })
+                }
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="cdu">CDU topology</label>
+              <select
+                id="cdu"
+                value={form.cooling.cduTopology}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    cooling: {
+                      ...form.cooling,
+                      cduTopology: e.target.value as CduTopology,
+                    },
+                  })
+                }
+              >
+                {CDU.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="cduRed">CDU redundancy</label>
+              <input
+                id="cduRed"
+                value={form.cooling.cduRedundancy}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    cooling: {
+                      ...form.cooling,
+                      cduRedundancy: e.target.value,
+                    },
+                  })
+                }
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="inlet">Coolant inlet (°C)</label>
+              <input
+                id="inlet"
+                type="number"
+                value={form.cooling.coolantInletC}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    cooling: {
+                      ...form.cooling,
+                      coolantInletC: Number(e.target.value) || 0,
+                    },
+                  })
+                }
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="ret">Return max (°C)</label>
+              <input
+                id="ret"
+                type="number"
+                value={form.cooling.coolantReturnMaxC}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    cooling: {
+                      ...form.cooling,
+                      coolantReturnMaxC: Number(e.target.value) || 0,
+                    },
+                  })
+                }
+              />
+            </div>
+          </div>
+        </div>
+
+        <div className="panel">
+          <h2>Workflow note</h2>
+          <div className="field">
+            <label htmlFor="workflow">Canonical BoD workflow</label>
+            <textarea
+              id="workflow"
+              value={form.workflowNote}
+              onChange={(e) =>
+                setForm({ ...form, workflowNote: e.target.value })
+              }
+            />
+          </div>
+          <p className="panel-meta" style={{ marginTop: '0.75rem' }}>
+            Auth / multi-user sync / ARB automation — out of scope for v1
+            <span className="badge warn" style={{ marginLeft: '0.5rem' }}>
+              Stub
+            </span>
+          </p>
+        </div>
+
+        <div className="actions">
+          <button type="submit" className="btn btn-primary">
+            Save standards
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={() => {
+              setForm(structuredClone(store.standards));
+              setToast('Reverted unsaved edits');
+            }}
+          >
+            Discard edits
+          </button>
+        </div>
+      </form>
+      <Toast message={toast} onDone={() => setToast(null)} />
+    </div>
+  );
+}

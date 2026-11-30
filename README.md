@@ -76,10 +76,33 @@ Do not invent site-specific SU sizes unless Foundation records an override.
 3. Submit to **ARB** (Architecture Review Board).
 4. After approval, distribute to **BoM**, **DCO**, **NViS**, and **Internal**.
 
+## Web app (local workspace)
+
+A Vite + React + TypeScript UI under [`app/`](app/) for managing BoD work locally (localStorage persistence; models ready for a future API).
+
+```bash
+cd app
+npm install
+npm run dev
+```
+
+Open the printed local URL (typically `http://localhost:5173`).
+
+| Area | Route | What it does |
+| --- | --- | --- |
+| Overview | `/` | Workspace home + recent site BoDs |
+| Templates | `/templates` | Browse / select / add BoD templates (seeded from `docs/bod-template`) |
+| Site BoDs | `/sites`, `/sites/new` | Create & edit site/cluster BoDs from the project field model |
+| Standards | `/standards` | Plane naming, SU baselines, coolant/CDU defaults |
+| Rack types | `/rack-types` | Rack-type summary matrix per site (foundation §3) |
+
+Auth, multi-user sync, and ARB automation are out of scope for v1 (stub labels only).
+
 ## Repo layout
 
 ```text
 README.md                 # this file
+app/                      # BoD workspace web app (Vite + React + TypeScript)
 docs/bod-template/        # fill-in-the-blank template set (00–06 + README)
 docs/project-context.md   # project purpose and conventions
 docs/media/               # workflow diagram
