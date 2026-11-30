@@ -16,11 +16,8 @@ Build: `npm run build` · Preview: `npm run preview`
 From the **repo root** (not `app/`):
 
 ```bash
-# Certs → ../certs/tls.crt + tls.key (see ../certs/README.md)
-../scripts/generate-lan-certs.sh 192.168.1.50 bod.local   # from app/: adjust path
-# or from repo root:
-# ./scripts/generate-lan-certs.sh 192.168.1.50 bod.local
-
+# From repo root:
+./scripts/generate-lan-certs.sh 192.168.1.50 bod.local
 docker compose up --build -d
 ```
 
