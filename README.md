@@ -126,7 +126,7 @@ docker run --rm -e BOD_HTTPS_PORT=7443 \
 | Overview | `/` | Workspace home + recent site BoDs |
 | Templates | `/templates` | Browse / select / add BoD templates (seeded from `docs/bod-template`) |
 | Site BoDs | `/sites`, `/sites/new`, `/sites/import` | Create, edit, or **add existing** site BoDs (JSON / Markdown / Word import, or register + artifact) |
-| Standards | `/standards` | Plane naming, SU baselines, coolant/CDU defaults |
+| Standards | `/standards/...` | Separate pages: Network Plane Naming, SU Baseline by GPU Family, Data Center Cooling, Workflow |
 | Rack types | `/rack-types` | Rack-type summary matrix per site (foundation §3) |
 
 Auth, multi-user sync, and ARB automation are out of scope for v1 (stub labels only).

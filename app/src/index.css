@@ -13,7 +13,7 @@
   --warn: #9a5b12;
   --danger: #9b2c2c;
   --stub: #6b5b3e;
-  --sidebar-w: 240px;
+  --sidebar-w: 260px;
   --radius: 6px;
   --font-ui: 'Outfit', system-ui, sans-serif;
   --font-display: 'Source Serif 4', Georgia, serif;
@@ -139,6 +139,98 @@ p {
 
 .nav a.active {
   background: var(--accent);
+  color: #fff;
+}
+
+.nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.nav-parent {
+  display: flex;
+  align-items: stretch;
+  gap: 0.15rem;
+}
+
+.nav-parent > a {
+  flex: 1;
+  min-width: 0;
+}
+
+.nav-chevron {
+  flex: 0 0 1.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink-muted);
+  font-size: 0.7rem;
+  pointer-events: none;
+}
+
+.nav-children {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  padding: 0.1rem 0 0.35rem 0.55rem;
+  border-left: 2px solid var(--line);
+  margin-left: 0.55rem;
+}
+
+.nav a.nav-child {
+  font-size: 0.82rem;
+  font-weight: 500;
+  padding: 0.4rem 0.55rem;
+  color: var(--ink-muted);
+}
+
+.nav a.nav-child:hover {
+  color: var(--ink);
+}
+
+.nav a.nav-child.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.breadcrumb {
+  font-size: 0.82rem;
+  color: var(--ink-muted);
+  margin: 0 0 0.35rem;
+}
+
+.breadcrumb a {
+  color: var(--ink-muted);
+}
+
+.section-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0 0 1.1rem;
+}
+
+.section-tabs a {
+  display: inline-block;
+  padding: 0.4rem 0.7rem;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  color: var(--ink-muted);
+  text-decoration: none;
+  font-size: 0.84rem;
+  font-weight: 500;
+}
+
+.section-tabs a:hover {
+  background: var(--accent-soft);
+  text-decoration: none;
+  color: var(--ink);
+}
+
+.section-tabs a.active {
+  background: var(--accent);
+  border-color: var(--accent);
   color: #fff;
 }
 
@@ -705,6 +797,19 @@ table.data td.row-label {
   .nav {
     flex-direction: row;
     flex-wrap: wrap;
+    align-items: flex-start;
+  }
+
+  .nav-group {
+    flex: 1 1 100%;
+  }
+
+  .nav-children {
+    flex-direction: row;
+    flex-wrap: wrap;
+    border-left: none;
+    margin-left: 0;
+    padding-left: 0;
   }
 
   .sidebar-foot {
