@@ -95,6 +95,10 @@ export interface NetworkSwitchPlan {
   leafCount: number;
   spineCount: number;
   superSpineCount: number;
+  /** OEM / vendor name for the plane’s switches. */
+  manufacturer: string;
+  /** Switch model / SKU designation. */
+  model: string;
   type: string;
   notes: string;
 }

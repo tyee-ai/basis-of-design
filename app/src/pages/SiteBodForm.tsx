@@ -353,8 +353,8 @@ export function SiteBodForm() {
         <div className="panel">
           <h2>Network switches</h2>
           <p className="panel-meta">
-            Planes: North-South · East-West — enter Leaf, Spine, and Super Spine
-            counts per plane.
+            Planes: North-South · East-West — Leaf / Spine / Super Spine counts
+            plus manufacturer and switch model per plane.
           </p>
 
           <h3 className="panel-subhead">North-South</h3>
@@ -405,6 +405,34 @@ export function SiteBodForm() {
               />
             </div>
             <div className="field">
+              <label htmlFor="nsManufacturer">Manufacturer</label>
+              <input
+                id="nsManufacturer"
+                value={form.northSouth.manufacturer}
+                onChange={(e) =>
+                  set('northSouth', {
+                    ...form.northSouth,
+                    manufacturer: e.target.value,
+                  })
+                }
+                placeholder="OEM / vendor"
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="nsModel">Switch model</label>
+              <input
+                id="nsModel"
+                value={form.northSouth.model}
+                onChange={(e) =>
+                  set('northSouth', {
+                    ...form.northSouth,
+                    model: e.target.value,
+                  })
+                }
+                placeholder="Model / SKU"
+              />
+            </div>
+            <div className="field">
               <label htmlFor="nsType">Switch type</label>
               <input
                 id="nsType"
@@ -418,7 +446,7 @@ export function SiteBodForm() {
                 placeholder="Leaf / border SKU class (vendor-neutral)"
               />
             </div>
-            <div className="field span-2">
+            <div className="field span-3">
               <label htmlFor="nsNotes">Notes</label>
               <input
                 id="nsNotes"
@@ -481,6 +509,34 @@ export function SiteBodForm() {
               />
             </div>
             <div className="field">
+              <label htmlFor="ewManufacturer">Manufacturer</label>
+              <input
+                id="ewManufacturer"
+                value={form.eastWest.manufacturer}
+                onChange={(e) =>
+                  set('eastWest', {
+                    ...form.eastWest,
+                    manufacturer: e.target.value,
+                  })
+                }
+                placeholder="OEM / vendor"
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="ewModel">Switch model</label>
+              <input
+                id="ewModel"
+                value={form.eastWest.model}
+                onChange={(e) =>
+                  set('eastWest', {
+                    ...form.eastWest,
+                    model: e.target.value,
+                  })
+                }
+                placeholder="Model / SKU"
+              />
+            </div>
+            <div className="field">
               <label htmlFor="ewType">Switch type</label>
               <input
                 id="ewType"
@@ -494,7 +550,7 @@ export function SiteBodForm() {
                 placeholder="IB or Ethernet/RoCEv2 leaf class"
               />
             </div>
-            <div className="field span-2">
+            <div className="field span-3">
               <label htmlFor="ewNotes">Notes</label>
               <input
                 id="ewNotes"

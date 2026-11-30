@@ -29,6 +29,9 @@ function migrateSwitchPlan(raw: unknown): NetworkSwitchPlan {
     leafCount: asCount(r.leafCount, legacyCount),
     spineCount: asCount(r.spineCount, 0),
     superSpineCount: asCount(r.superSpineCount, 0),
+    manufacturer:
+      typeof r.manufacturer === 'string' ? r.manufacturer : blank.manufacturer,
+    model: typeof r.model === 'string' ? r.model : blank.model,
     type: typeof r.type === 'string' ? r.type : blank.type,
     notes: typeof r.notes === 'string' ? r.notes : blank.notes,
   };

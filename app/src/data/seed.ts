@@ -162,6 +162,8 @@ export function blankNetworkSwitchPlan(): NetworkSwitchPlan {
     leafCount: 0,
     spineCount: 0,
     superSpineCount: 0,
+    manufacturer: '',
+    model: '',
     type: '',
     notes: '',
   };

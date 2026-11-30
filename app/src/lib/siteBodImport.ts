@@ -72,6 +72,8 @@ function asSwitchPlan(v: unknown, fallback: NetworkSwitchPlan): NetworkSwitchPla
     leafCount: asNumber(v.leafCount, legacyCount),
     spineCount: asNumber(v.spineCount, fallback.spineCount),
     superSpineCount: asNumber(v.superSpineCount, fallback.superSpineCount),
+    manufacturer: asString(v.manufacturer, fallback.manufacturer),
+    model: asString(v.model, fallback.model),
     type: asString(v.type, fallback.type),
     notes: asString(v.notes, fallback.notes),
   };
