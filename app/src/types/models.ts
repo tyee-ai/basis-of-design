@@ -1,0 +1,222 @@
+/** Domain models — shaped for a future API swap. localStorage is the v1 backend. */
+
+export type GpuRail = 'Rack Server / HGX' | 'Rack Scale (NVL72)';
+
+export type CoolingMode = 'liquid' | 'air' | 'hybrid' | 'rdhx';
+
+export type CduTopology = 'in-rack' | 'end-of-row' | 'perimeter' | 'none (air-only)';
+
+/** Locked project vendors by CDU topology (standards / site fill). */
+export interface CduVendorConvention {
+  topology: CduTopology;
+  vendors: string[];
+}
+
+export type EwTechnology = 'InfiniBand' | 'Ethernet/RoCEv2' | 'Other';
+
+export type BodStatus =
+  | 'Draft'
+  | 'Planning'
+  | 'ARB pending'
+  | 'ARB approved'
+  | 'Issued for design'
+  | 'Issued for construction';
+
+export type ModuleId =
+  | 'foundation'
+  | 'network'
+  | 'storage'
+  | 'cpu-nodes'
+  | 'gpu-nodes'
+  | 'edge-network'
+  | 'control-plane';
+
+export interface SuBaseline {
+  rail: GpuRail;
+  family: string;
+  nodesPerSu?: number;
+  racksPerSu?: number;
+  gpusPerSu: number;
+}
+
+export interface PlaneNaming {
+  frontEnd: string;
+  eastWest: string;
+  management: string;
+  frontEndRole: string;
+  eastWestRole: string;
+  managementRole: string;
+}
+
+export interface CoolingDefaults {
+  coolant: string;
+  coolantInletC: number;
+  coolantReturnMaxC: number;
+  cduTopology: CduTopology;
+  cduRedundancy: string;
+  coolingMode: CoolingMode;
+  /** Canonical vendors per topology: in-rack Dell/Super Micro; end-of-row Vertiv */
+  cduVendors: CduVendorConvention[];
+  /** Current RDHX vendor convention */
+  rdhxVendor: string;
+}
+
+export interface ProjectStandards {
+  id: string;
+  planeNaming: PlaneNaming;
+  suBaselines: SuBaseline[];
+  cooling: CoolingDefaults;
+  rackRoles: string[];
+  workflowNote: string;
+  updatedAt: string;
+}
+
+export interface BodTemplateModule {
+  id: ModuleId;
+  name: string;
+  description: string;
+  stub?: boolean;
+}
+
+export interface BodTemplate {
+  id: string;
+  name: string;
+  description: string;
+  version: string;
+  modules: BodTemplateModule[];
+  createdAt: string;
+  updatedAt: string;
+  /** Seeded from docs/bod-template when true */
+  seeded?: boolean;
+}
+
+export interface NetworkSwitchPlan {
+  count: number;
+  type: string;
+  notes: string;
+}
+
+export interface CpuPlan {
+  nodeCount: number;
+  rackCount: number;
+  notes: string;
+}
+
+export interface StoragePlan {
+  nodeCount: number;
+  capacityPb: number;
+  rackCount: number;
+  notes: string;
+}
+
+/** Site / cluster BoD — Project field model from the site input form. */
+export interface SiteBod {
+  id: string;
+  templateId: string;
+  name: string;
+  siteCode: string;
+  location: string;
+  powerBudgetMw: number;
+  gpuFamily: string;
+  gpuRail: GpuRail;
+  suCount: number;
+  suBaselineOverride?: string;
+  northSouth: NetworkSwitchPlan;
+  eastWest: NetworkSwitchPlan;
+  cpu: CpuPlan;
+  storage: StoragePlan;
+  coolingMode: CoolingMode;
+  coolant: string;
+  cduTopology: CduTopology;
+  status: BodStatus;
+  notes: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type RackRole =
+  | 'gpu'
+  | 'eastWest'
+  | 'frontEnd'
+  | 'storage'
+  | 'cpu'
+  | 'edge'
+  | 'controller'
+  | 'management';
+
+export const RACK_ROLES: { key: RackRole; label: string }[] = [
+  { key: 'gpu', label: 'GPU' },
+  { key: 'eastWest', label: 'East-West' },
+  { key: 'frontEnd', label: 'Front-end (N-S)' },
+  { key: 'storage', label: 'Storage' },
+  { key: 'cpu', label: 'CPU' },
+  { key: 'edge', label: 'Edge' },
+  { key: 'controller', label: 'Controller' },
+  { key: 'management', label: 'Management' },
+];
+
+export type RackMetric =
+  | 'quantity'
+  | 'phase1'
+  | 'phase2'
+  | 'phase3'
+  | 'nameplateKw'
+  | 'nameplateKva'
+  | 'operationalKw'
+  | 'powerFactor'
+  | 'liquidKw'
+  | 'airKw'
+  | 'minAirflowCfm'
+  | 'cfmPerKw'
+  | 'tcsFlowLpm'
+  | 'wetWeightKg'
+  | 'powerWhips'
+  | 'feedTopology';
+
+export const RACK_METRICS: { key: RackMetric; label: string; unit?: string }[] = [
+  { key: 'quantity', label: 'Quantity (racks)' },
+  { key: 'phase1', label: 'Phase 1 quantity' },
+  { key: 'phase2', label: 'Phase 2 quantity' },
+  { key: 'phase3', label: 'Phase 3 quantity' },
+  { key: 'nameplateKw', label: 'Nameplate peak power', unit: 'kW' },
+  { key: 'nameplateKva', label: 'Nameplate peak power', unit: 'kVA' },
+  { key: 'operationalKw', label: 'Operational peak power', unit: 'kW' },
+  { key: 'powerFactor', label: 'Power factor' },
+  { key: 'liquidKw', label: 'Liquid load', unit: 'kW' },
+  { key: 'airKw', label: 'Air load', unit: 'kW' },
+  { key: 'minAirflowCfm', label: 'Minimum airflow', unit: 'CFM' },
+  { key: 'cfmPerKw', label: 'Airflow per kW air load', unit: 'CFM/kW' },
+  { key: 'tcsFlowLpm', label: 'TCS flow at design inlet', unit: 'L/min' },
+  { key: 'wetWeightKg', label: 'Weight, wet', unit: 'kg' },
+  { key: 'powerWhips', label: 'Power whips' },
+  { key: 'feedTopology', label: 'Feed topology' },
+];
+
+export type RackCellValue = string | number;
+
+export interface RackTypeMatrix {
+  id: string;
+  siteBodId: string;
+  siteLabel: string;
+  gpuFamilyLabel: string;
+  /** metric → role → value */
+  cells: Record<RackMetric, Partial<Record<RackRole, RackCellValue>>>;
+  /** Shared hall-level fields */
+  operationalPeakBasis: string;
+  supplyAirC: string;
+  supplyAirMaxC: string;
+  ashraeClass: string;
+  heightMm: string;
+  widthMm: string;
+  depthMm: string;
+  voltage: string;
+  updatedAt: string;
+}
+
+export interface AppStore {
+  version: 1;
+  standards: ProjectStandards;
+  templates: BodTemplate[];
+  siteBods: SiteBod[];
+  rackMatrices: RackTypeMatrix[];
+}
