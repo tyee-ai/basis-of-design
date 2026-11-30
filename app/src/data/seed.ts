@@ -178,6 +178,8 @@ export function blankSiteBod(templateId: string): Omit<SiteBod, 'id' | 'createdA
     artifactLink: '',
     artifactFileName: '',
     artifactBody: '',
+    artifactBinaryBase64: '',
+    artifactMimeType: '',
   };
 }
 

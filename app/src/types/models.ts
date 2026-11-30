@@ -135,10 +135,17 @@ export interface SiteBod {
    * Used when registering a BoD that already exists outside the form.
    */
   artifactLink?: string;
-  /** Original filename when a BoD markdown/text artifact was attached. */
+  /** Original filename when a BoD artifact was attached (.docx, .md, …). */
   artifactFileName?: string;
-  /** Pasted or uploaded BoD artifact body (markdown/text) kept in localStorage. */
+  /** Pasted or uploaded text artifact body (markdown/text) kept in localStorage. */
   artifactBody?: string;
+  /**
+   * Original binary artifact (e.g. Word .docx) as base64 — not converted to
+   * markdown/JSON. Prefer this for Word site BoDs; open/download as the file.
+   */
+  artifactBinaryBase64?: string;
+  /** MIME type for artifactBinaryBase64 (docx MIME when storing Word). */
+  artifactMimeType?: string;
   createdAt: string;
   updatedAt: string;
 }

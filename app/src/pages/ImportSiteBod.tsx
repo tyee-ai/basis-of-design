@@ -9,7 +9,13 @@ import {
 } from '../data/cooling';
 import { Toast } from '../components/Toast';
 import { useAppStore, useStoreActions } from '../hooks/useStore';
-import { docxToMarkdown, docxToPlainText } from '../lib/docxExtract';
+import {
+  DOCX_MIME,
+  arrayBufferToBase64,
+  hasSiteArtifact,
+  identityFromFileName,
+  isDocxFileName,
+} from '../lib/artifactBinary';
 import {
   parseSiteBodFromDocument,
   scrapeIdentityFromMarkdown,
@@ -58,11 +64,7 @@ function kindFromFile(file: File): SourceKind {
   ) {
     return 'markdown';
   }
-  if (
-    ext === 'docx' ||
-    file.type ===
-      'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
-  ) {
+  if (ext === 'docx' || file.type === DOCX_MIME) {
     return 'docx';
   }
   return 'unknown';
@@ -105,7 +107,13 @@ export function ImportSiteBod() {
       siteCode: p.site.siteCode || '—',
       gpuFamily: p.site.gpuFamily,
       hasMatrix: Boolean(p.rackMatrix),
-      hasArtifact: Boolean(p.site.artifactBody || p.site.artifactLink),
+      hasArtifact: hasSiteArtifact(p.site),
+      isDocx: Boolean(
+        p.site.artifactBinaryBase64 &&
+          (isDocxFileName(p.site.artifactFileName ?? '') ||
+            p.site.artifactMimeType === DOCX_MIME),
+      ),
+      fileName: p.site.artifactFileName || '',
     }));
   }, [preview]);
 
@@ -159,7 +167,12 @@ export function ImportSiteBod() {
     try {
       const hint: SourceKind = looksLikeJson(pasteText) ? 'json' : 'markdown';
       const { result, kind } = parseTextPayload(pasteText, hint);
-      applyParseResult(result, kind, kind === 'json' ? 'pasted JSON' : 'pasted Markdown', pasteText);
+      applyParseResult(
+        result,
+        kind,
+        kind === 'json' ? 'pasted JSON' : 'pasted Markdown',
+        pasteText,
+      );
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to parse input');
     }
@@ -201,43 +214,54 @@ export function ImportSiteBod() {
         return;
       }
 
-      // docx
+      // Word (.docx): keep original bytes — no markdown/JSON content extraction.
       const buffer = await file.arrayBuffer();
-      let markdown = '';
-      const extraWarnings: string[] = [];
-      try {
-        const converted = await docxToMarkdown(buffer);
-        markdown = converted.markdown;
-        extraWarnings.push(...converted.messages.slice(0, 5));
-      } catch {
-        markdown = '';
-      }
-      if (!markdown) {
-        markdown = await docxToPlainText(buffer);
-        if (markdown) {
-          extraWarnings.push('DOCX markdown conversion empty — used plain text.');
-        }
-      }
-      if (!markdown.trim()) {
-        setError('Could not extract text from the Word document.');
-        return;
-      }
-      const result = parseSiteBodFromDocument(markdown, {
-        defaultTemplateId: form.templateId || defaultTemplate,
-        fileName: file.name,
-        attachArtifact: true,
-      });
+      const base64 = arrayBufferToBase64(buffer);
+      const { name, siteCode } = identityFromFileName(file.name);
+      const site = {
+        ...blankSiteBod(form.templateId || defaultTemplate),
+        name,
+        siteCode,
+        status: 'Issued for design' as BodStatus,
+        artifactFileName: file.name,
+        artifactBinaryBase64: base64,
+        artifactMimeType: DOCX_MIME,
+        artifactBody: '',
+        notes: `Imported Word site BoD (original .docx stored as artifact).`,
+      };
       applyParseResult(
-        { items: result.items, warnings: [...extraWarnings, ...result.warnings] },
+        {
+          items: [{ site, sourceSiteCode: siteCode || undefined }],
+          warnings: [
+            'Word BoD kept as .docx — no content extracted into fields. Confirm name/site code below.',
+          ],
+        },
         'docx',
         file.name,
-        markdown,
+        '',
       );
+      setPasteText('');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to read file');
     } finally {
       setBusy(false);
     }
+  }
+
+  function updateDocxMeta(field: 'name' | 'siteCode', value: string) {
+    setPreview((prev) => {
+      if (!prev?.length) return prev;
+      const [first, ...rest] = prev;
+      return [
+        {
+          ...first,
+          site: { ...first.site, [field]: value },
+          sourceSiteCode:
+            field === 'siteCode' ? value || undefined : first.sourceSiteCode,
+        },
+        ...rest,
+      ];
+    });
   }
 
   function onImportSubmit(e: FormEvent) {
@@ -263,6 +287,19 @@ export function ImportSiteBod() {
         return;
       }
     }
+
+    if (sourceKind === 'docx') {
+      const first = items[0]?.site;
+      if (!first?.name?.trim() || !first?.siteCode?.trim()) {
+        setError('Name and site code are required for a Word import.');
+        return;
+      }
+      if (!first.artifactBinaryBase64) {
+        setError('Missing .docx artifact bytes — re-upload the Word file.');
+        return;
+      }
+    }
+
     const created = items.map((item) =>
       actions.importSiteBod({
         site: {
@@ -291,20 +328,23 @@ export function ImportSiteBod() {
     setBusy(true);
     try {
       const kind = kindFromFile(file);
-      let text = '';
       if (kind === 'docx') {
         const buffer = await file.arrayBuffer();
-        try {
-          text = (await docxToMarkdown(buffer)).markdown;
-        } catch {
-          text = '';
-        }
-        if (!text) text = await docxToPlainText(buffer);
-      } else if (kind === 'json') {
-        text = await file.text();
-      } else {
-        text = await file.text();
+        const base64 = arrayBufferToBase64(buffer);
+        const { name, siteCode } = identityFromFileName(file.name);
+        setForm((f) => ({
+          ...f,
+          name: f.name || name,
+          siteCode: f.siteCode || siteCode,
+          artifactFileName: file.name,
+          artifactBinaryBase64: base64,
+          artifactMimeType: DOCX_MIME,
+          artifactBody: '',
+        }));
+        return;
       }
+
+      const text = await file.text();
       if (!text.trim()) {
         setError('Could not read text from that file.');
         return;
@@ -312,7 +352,6 @@ export function ImportSiteBod() {
       const scraped = scrapeIdentityFromMarkdown(
         looksLikeJson(text) ? '' : text,
       );
-      // If JSON artifact, still attach raw text; identity stays manual unless scraped
       setForm((f) => ({
         ...f,
         name: f.name || scraped.name || file.name.replace(/\.[^.]+$/, ''),
@@ -321,6 +360,8 @@ export function ImportSiteBod() {
         gpuFamily: scraped.gpuFamily || f.gpuFamily,
         artifactFileName: file.name,
         artifactBody: text,
+        artifactBinaryBase64: '',
+        artifactMimeType: '',
       }));
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to read artifact file');
@@ -366,8 +407,8 @@ export function ImportSiteBod() {
         <div>
           <h1>Add existing site BoD</h1>
           <p className="lede">
-            Import SiteBoD JSON, a Markdown BoD, or a Word (.docx) document —
-            or register identity fields and attach an artifact.
+            Import SiteBoD JSON or Markdown, attach a Word (.docx) as the site
+            artifact (kept as-is), or register identity fields and an artifact.
           </p>
         </div>
         <div className="actions">
@@ -423,15 +464,17 @@ export function ImportSiteBod() {
           <div className="panel">
             <h2>Upload or paste</h2>
             <p className="panel-meta">
-              <strong>JSON</strong> — SiteBoD / store export (structured).{' '}
-              <strong>Markdown</strong> (.md / .markdown / .txt) and{' '}
-              <strong>Word</strong> (.docx) — best-effort field mapping from
-              headings/tables; full text always attached as the site artifact.
+              <strong>Word (.docx)</strong> — original file stored as the site
+              artifact (open/download as .docx). Only name/site code from the
+              filename (editable). No content extraction into Markdown or JSON.{' '}
+              <strong>JSON</strong> — SiteBoD / store export.{' '}
+              <strong>Markdown</strong> (.md / .txt) — best-effort field mapping;
+              full text attached as artifact.
             </p>
             <div className="grid-2">
               <div className="field">
                 <label htmlFor="importFile">
-                  Upload .json / .md / .docx
+                  Upload .docx / .json / .md
                 </label>
                 <input
                   id="importFile"
@@ -465,37 +508,101 @@ export function ImportSiteBod() {
                   </option>
                 </select>
               </div>
-              <div className="field span-2">
-                <label htmlFor="pasteBox">Or paste JSON / Markdown</label>
-                <textarea
-                  id="pasteBox"
-                  className="mono-area"
-                  rows={12}
-                  value={pasteText}
-                  onChange={(e) => {
-                    setPasteText(e.target.value);
-                    setPreview(null);
-                    setSourceLabel(null);
-                  }}
-                  placeholder={
-                    '{ "siteBod": { … } }   or   # Foundation BoD — YVR1 …'
-                  }
-                />
+              {sourceKind !== 'docx' ? (
+                <div className="field span-2">
+                  <label htmlFor="pasteBox">Or paste JSON / Markdown</label>
+                  <textarea
+                    id="pasteBox"
+                    className="mono-area"
+                    rows={12}
+                    value={pasteText}
+                    onChange={(e) => {
+                      setPasteText(e.target.value);
+                      setPreview(null);
+                      setSourceLabel(null);
+                      setSourceKind('unknown');
+                    }}
+                    placeholder={
+                      '{ "siteBod": { … } }   or   # Foundation BoD — YVR1 …'
+                    }
+                  />
+                </div>
+              ) : null}
+            </div>
+            {sourceKind !== 'docx' ? (
+              <div className="actions" style={{ marginTop: '0.85rem' }}>
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={busy}
+                  onClick={runParsePaste}
+                >
+                  Preview
+                </button>
               </div>
-            </div>
-            <div className="actions" style={{ marginTop: '0.85rem' }}>
-              <button
-                type="button"
-                className="btn"
-                disabled={busy}
-                onClick={runParsePaste}
-              >
-                Preview
-              </button>
-            </div>
+            ) : null}
           </div>
 
-          {previewSummary && (
+          {sourceKind === 'docx' && preview?.[0] ? (
+            <div className="panel">
+              <h2>Word site BoD · metadata</h2>
+              <p className="panel-meta">
+                Artifact: <strong>{preview[0].site.artifactFileName}</strong>{' '}
+                (original .docx,{' '}
+                {Math.round(
+                  ((preview[0].site.artifactBinaryBase64?.length ?? 0) * 3) / 4 /
+                    1024,
+                )}{' '}
+                KB). Design fields stay blank until you edit the site later.
+              </p>
+              <div className="grid-3">
+                <div className="field">
+                  <label htmlFor="docxTemplate">Template</label>
+                  <select
+                    id="docxTemplate"
+                    value={preview[0].site.templateId || defaultTemplate}
+                    onChange={(e) => {
+                      const templateId = e.target.value;
+                      setPreview((prev) => {
+                        if (!prev?.length) return prev;
+                        const [first, ...rest] = prev;
+                        return [
+                          { ...first, site: { ...first.site, templateId } },
+                          ...rest,
+                        ];
+                      });
+                    }}
+                  >
+                    {templateOptions.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="field">
+                  <label htmlFor="docxName">Project / BoD name</label>
+                  <input
+                    id="docxName"
+                    value={preview[0].site.name}
+                    onChange={(e) => updateDocxMeta('name', e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="docxCode">Site / cluster code</label>
+                  <input
+                    id="docxCode"
+                    value={preview[0].site.siteCode}
+                    onChange={(e) => updateDocxMeta('siteCode', e.target.value)}
+                    required
+                  />
+                </div>
+              </div>
+            </div>
+          ) : null}
+
+          {previewSummary && sourceKind !== 'docx' ? (
             <div className="panel">
               <h2>
                 Preview · {previewSummary.length} site
@@ -509,19 +616,25 @@ export function ImportSiteBod() {
                       <p>
                         {row.siteCode} · {row.gpuFamily}
                         {row.hasMatrix ? ' · includes rack matrix' : ''}
-                        {row.hasArtifact ? ' · has artifact' : ''}
+                        {row.hasArtifact
+                          ? row.isDocx
+                            ? ` · Word artifact (${row.fileName})`
+                            : ' · has artifact'
+                          : ''}
                       </p>
                     </div>
                   </div>
                 ))}
               </div>
             </div>
-          )}
+          ) : null}
 
           <div className="actions">
             <button type="submit" className="btn btn-primary" disabled={busy}>
               {preview?.length
-                ? `Import ${preview.length} site BoD${preview.length === 1 ? '' : 's'}`
+                ? sourceKind === 'docx'
+                  ? 'Import Word site BoD'
+                  : `Import ${preview.length} site BoD${preview.length === 1 ? '' : 's'}`
                 : 'Parse & import'}
             </button>
           </div>
@@ -703,13 +816,13 @@ export function ImportSiteBod() {
           <div className="panel">
             <h2>Existing BoD artifact</h2>
             <p className="panel-meta">
-              Attach .md / .txt / .docx (or paste), and/or link a LAN path.
-              Stored locally with the site record.
+              Attach .docx (kept as Word), .md / .txt, and/or link a LAN path.
+              Word files are stored as the original binary — not converted.
             </p>
             <div className="grid-2">
               <div className="field">
                 <label htmlFor="artifactFile">
-                  Upload markdown / text / Word
+                  Upload Word / markdown / text
                 </label>
                 <input
                   id="artifactFile"
@@ -722,8 +835,12 @@ export function ImportSiteBod() {
                 />
                 {form.artifactFileName ? (
                   <span className="field-hint">
-                    Attached: {form.artifactFileName} (
-                    {form.artifactBody?.length ?? 0} chars)
+                    Attached: {form.artifactFileName}
+                    {form.artifactBinaryBase64
+                      ? ` (binary · ${Math.round(
+                          (form.artifactBinaryBase64.length * 3) / 4 / 1024,
+                        )} KB)`
+                      : ` (${form.artifactBody?.length ?? 0} chars)`}
                   </span>
                 ) : null}
               </div>
@@ -733,20 +850,22 @@ export function ImportSiteBod() {
                   id="artifactLink"
                   value={form.artifactLink ?? ''}
                   onChange={(e) => setField('artifactLink', e.target.value)}
-                  placeholder="\\\\files\\bod\\YVR1\\foundation.md or https://…"
+                  placeholder="\\\\files\\bod\\YVR1\\foundation.docx or https://…"
                 />
               </div>
-              <div className="field span-2">
-                <label htmlFor="artifactBody">Or paste artifact body</label>
-                <textarea
-                  id="artifactBody"
-                  className="mono-area"
-                  rows={10}
-                  value={form.artifactBody ?? ''}
-                  onChange={(e) => setField('artifactBody', e.target.value)}
-                  placeholder="# Foundation BoD — YVR1 …"
-                />
-              </div>
+              {!form.artifactBinaryBase64 ? (
+                <div className="field span-2">
+                  <label htmlFor="artifactBody">Or paste artifact body</label>
+                  <textarea
+                    id="artifactBody"
+                    className="mono-area"
+                    rows={10}
+                    value={form.artifactBody ?? ''}
+                    onChange={(e) => setField('artifactBody', e.target.value)}
+                    placeholder="# Foundation BoD — YVR1 …"
+                  />
+                </div>
+              ) : null}
               <div className="field span-2">
                 <label htmlFor="notes">Notes</label>
                 <textarea

@@ -48,6 +48,8 @@ function migrateSiteBods(siteBods: SiteBod[]): SiteBod[] {
     artifactLink: s.artifactLink ?? '',
     artifactFileName: s.artifactFileName ?? '',
     artifactBody: s.artifactBody ?? '',
+    artifactBinaryBase64: s.artifactBinaryBase64 ?? '',
+    artifactMimeType: s.artifactMimeType ?? '',
   }));
 }
 

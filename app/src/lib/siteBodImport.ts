@@ -138,6 +138,8 @@ export function normalizeSiteBod(
     artifactLink: asString(raw.artifactLink, ''),
     artifactFileName: asString(raw.artifactFileName, ''),
     artifactBody: asString(raw.artifactBody, ''),
+    artifactBinaryBase64: asString(raw.artifactBinaryBase64, ''),
+    artifactMimeType: asString(raw.artifactMimeType, ''),
   };
 
   if (typeof raw.id === 'string' && raw.id) {
