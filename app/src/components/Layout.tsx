@@ -1,4 +1,7 @@
+import { useEffect } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
+import { BUILD_TIME, formatBuildTime } from '../lib/buildInfo';
+import { pingSession } from '../lib/reachability';
 
 const links = [
   { to: '/', label: 'Overview', end: true },
@@ -6,9 +9,16 @@ const links = [
   { to: '/sites', label: 'Site BoDs' },
   { to: '/standards', label: 'Standards' },
   { to: '/rack-types', label: 'Rack types' },
+  { to: '/reachability', label: 'Reachability' },
 ];
 
 export function Layout() {
+  useEffect(() => {
+    void pingSession();
+    const t = window.setInterval(() => void pingSession(), 60_000);
+    return () => window.clearInterval(t);
+  }, []);
+
   return (
     <div className="app-shell">
       <aside className="sidebar">
@@ -29,7 +39,10 @@ export function Layout() {
           ))}
         </nav>
         <div className="sidebar-foot">
-          Local v1 · Auth &amp; ARB automation stubbed
+          <div>Local v1 · Auth &amp; ARB automation stubbed</div>
+          <div className="build-stamp" title={BUILD_TIME}>
+            Build {formatBuildTime(BUILD_TIME)}
+          </div>
         </div>
       </aside>
       <main className="main">

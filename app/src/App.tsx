@@ -8,6 +8,7 @@ import { Sites } from './pages/Sites';
 import { SiteBodForm } from './pages/SiteBodForm';
 import { Standards } from './pages/Standards';
 import { RackTypes } from './pages/RackTypes';
+import { Reachability } from './pages/Reachability';
 
 export default function App() {
   return (
@@ -26,6 +27,7 @@ export default function App() {
           <Route path="sites/:id" element={<SiteBodForm />} />
           <Route path="standards" element={<Standards />} />
           <Route path="rack-types" element={<RackTypes />} />
+          <Route path="reachability" element={<Reachability />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>

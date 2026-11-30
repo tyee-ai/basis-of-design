@@ -27,6 +27,9 @@ docker compose up --build -d
 
 Open **`https://192.168.1.227:7443/`**.
 
+- Sidebar footer: **Build date** (baked at image build)
+- Nav **Reachability**: session count + source IPs (`/api/ping`, `/api/reachability`)
+
 Override ports:
 
 ```bash

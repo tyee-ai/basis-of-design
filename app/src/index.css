@@ -148,6 +148,16 @@ p {
   font-size: 0.75rem;
   color: var(--ink-muted);
   border-top: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.sidebar-foot .build-stamp {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  line-height: 1.35;
+  color: var(--ink-muted);
 }
 
 .main {

@@ -109,6 +109,8 @@ docker compose up --build -d
 
 Open **`https://192.168.1.227:7443/`**. HTTP on host `:8080` redirects to HTTPS `:7443`. Details: [`certs/README.md`](certs/README.md), [`.env.example`](.env.example).
 
+Sidebar footer shows the **build date**. **Reachability** (nav) lists browser sessions and source IPs for LAN debugging (`/api/reachability`).
+
 Equivalent without compose:
 
 ```bash
