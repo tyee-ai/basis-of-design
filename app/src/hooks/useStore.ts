@@ -49,11 +49,14 @@ export function useStoreActions() {
       run(() => repo.saveStandards(s)),
     upsertSiteBod: (input: Parameters<typeof repo.upsertSiteBod>[0]) =>
       run(() => repo.upsertSiteBod(input)),
+    importSiteBod: (input: Parameters<typeof repo.importSiteBod>[0]) =>
+      run(() => repo.importSiteBod(input)),
     deleteSiteBod: (id: string) => run(() => repo.deleteSiteBod(id)),
     saveRackMatrix: (m: Parameters<typeof repo.saveRackMatrix>[0]) =>
       run(() => repo.saveRackMatrix(m)),
     resetStore: () => run(() => repo.resetStore()),
     exportJson: () => repo.exportStoreJson(),
+    exportSiteBodJson: (id: string) => repo.exportSiteBodJson(id),
     importJson: (json: string) => run(() => repo.importStoreJson(json)),
   };
 }

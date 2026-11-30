@@ -175,6 +175,9 @@ export function blankSiteBod(templateId: string): Omit<SiteBod, 'id' | 'createdA
     cduTopology: 'end-of-row',
     status: 'Draft',
     notes: '',
+    artifactLink: '',
+    artifactFileName: '',
+    artifactBody: '',
   };
 }
 

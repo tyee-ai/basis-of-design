@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { NavLink, Outlet } from 'react-router-dom';
+import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { BUILD_TIME, formatBuildTime } from '../lib/buildInfo';
 import { pingSession } from '../lib/reachability';
 
@@ -11,6 +11,14 @@ const links = [
   { to: '/rack-types', label: 'Rack types' },
   { to: '/reachability', label: 'Reachability' },
 ];
+
+function ScrollToTop() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [pathname]);
+  return null;
+}
 
 export function Layout() {
   useEffect(() => {
@@ -46,6 +54,7 @@ export function Layout() {
         </div>
       </aside>
       <main className="main">
+        <ScrollToTop />
         <Outlet />
       </main>
     </div>

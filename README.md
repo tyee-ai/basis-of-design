@@ -125,7 +125,7 @@ docker run --rm -e BOD_HTTPS_PORT=7443 \
 | --- | --- | --- |
 | Overview | `/` | Workspace home + recent site BoDs |
 | Templates | `/templates` | Browse / select / add BoD templates (seeded from `docs/bod-template`) |
-| Site BoDs | `/sites`, `/sites/new` | Create & edit site/cluster BoDs from the project field model |
+| Site BoDs | `/sites`, `/sites/new`, `/sites/import` | Create, edit, or **add existing** site BoDs (JSON import / register + artifact) |
 | Standards | `/standards` | Plane naming, SU baselines, coolant/CDU defaults |
 | Rack types | `/rack-types` | Rack-type summary matrix per site (foundation §3) |
 
