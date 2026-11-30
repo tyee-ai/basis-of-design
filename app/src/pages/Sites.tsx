@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { useAppStore, useStoreActions } from '../hooks/useStore';
+import { downloadJson } from '../lib/siteBodImport';
 
 export function Sites() {
   const { siteBods, templates } = useAppStore();
@@ -9,16 +10,26 @@ export function Sites() {
     return templates.find((t) => t.id === id)?.name ?? id;
   }
 
+  function exportOne(id: string, label: string) {
+    const json = actions.exportSiteBodJson(id);
+    const safe = (label || id).replace(/[^\w.-]+/g, '_');
+    downloadJson(`${safe}-site-bod.json`, JSON.parse(json));
+  }
+
   return (
     <div>
       <div className="page-header">
         <div>
           <h1>Site BoDs</h1>
           <p className="lede">
-            Site and cluster Basis of Design instances created from a template.
+            Site and cluster Basis of Design instances — create new from a
+            template, or add an existing BoD via JSON import / register.
           </p>
         </div>
         <div className="actions">
+          <Link className="btn" to="/sites/import">
+            Add existing
+          </Link>
           <Link className="btn btn-primary" to="/sites/new">
             Create site BoD
           </Link>
@@ -28,7 +39,9 @@ export function Sites() {
       {siteBods.length === 0 ? (
         <div className="empty">
           No site BoDs yet.{' '}
-          <Link to="/sites/new">Create from a template</Link>.
+          <Link to="/sites/new">Create from a template</Link>
+          {' · '}
+          <Link to="/sites/import">Add an existing BoD</Link>.
         </div>
       ) : (
         <div className="list-rows">
@@ -38,6 +51,17 @@ export function Sites() {
                 <h3>
                   {s.name || 'Untitled'}{' '}
                   <span className="badge">{s.status}</span>
+                  {(s.artifactBody || s.artifactLink) && (
+                    <>
+                      {' '}
+                      <span
+                        className="badge stub"
+                        title="Has linked/attached BoD artifact"
+                      >
+                        Artifact
+                      </span>
+                    </>
+                  )}
                 </h3>
                 <p>
                   {s.siteCode || '—'} · {s.location || 'No location'} ·{' '}
@@ -51,12 +75,16 @@ export function Sites() {
                 <Link className="btn" to={`/sites/${s.id}`}>
                   Edit
                 </Link>
-                <Link
-                  className="btn"
-                  to={`/rack-types?site=${s.id}`}
-                >
+                <Link className="btn" to={`/rack-types?site=${s.id}`}>
                   Rack matrix
                 </Link>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => exportOne(s.id, s.siteCode || s.name)}
+                >
+                  Export JSON
+                </button>
                 <button
                   type="button"
                   className="btn btn-danger"

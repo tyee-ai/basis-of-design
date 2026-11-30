@@ -262,6 +262,18 @@ p {
   margin-bottom: 0.85rem;
 }
 
+.panel-subhead {
+  font-family: var(--font-ui);
+  font-size: 1rem;
+  font-weight: 600;
+  margin: 1.15rem 0 0.65rem;
+  letter-spacing: -0.01em;
+}
+
+.panel-subhead:first-of-type {
+  margin-top: 0.35rem;
+}
+
 .stack {
   display: flex;
   flex-direction: column;
@@ -603,6 +615,79 @@ table.data td.row-label {
 
 .md-body p {
   color: var(--ink);
+}
+
+.mode-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  margin-bottom: 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: rgba(255, 255, 255, 0.55);
+}
+
+.mode-tab {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--ink-muted);
+  padding: 0.45rem 0.9rem;
+  border-radius: 4px;
+  cursor: pointer;
+  font-weight: 500;
+  font-size: 0.92rem;
+}
+
+.mode-tab:hover {
+  color: var(--ink);
+  background: var(--accent-soft);
+}
+
+.mode-tab.active {
+  background: var(--accent);
+  color: #fff;
+}
+
+.banner {
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius);
+  margin-bottom: 1rem;
+  font-size: 0.92rem;
+  border: 1px solid var(--line);
+}
+
+.banner.error {
+  background: rgba(155, 44, 44, 0.1);
+  border-color: color-mix(in srgb, var(--danger) 35%, var(--line));
+  color: var(--danger);
+}
+
+.banner.warn {
+  background: rgba(154, 91, 18, 0.1);
+  border-color: color-mix(in srgb, var(--warn) 35%, var(--line));
+  color: var(--warn);
+}
+
+.mono-area {
+  font-family: var(--font-mono) !important;
+  font-size: 0.82rem !important;
+  line-height: 1.45;
+  white-space: pre;
+}
+
+.field-hint {
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+  margin-top: 0.2rem;
+}
+
+.field input[type='file'] {
+  padding: 0.4rem 0;
+  border: none;
+  background: transparent;
+  font-size: 0.88rem;
 }
 
 @media (max-width: 900px) {

@@ -30,9 +30,16 @@ export function Home() {
             Location, power, GPU family, SUs, N-S / E-W switches, CPU, storage
           </p>
         </Link>
+        <Link className="feature-link" to="/sites/import">
+          <h2>Add existing site BoD</h2>
+          <p>
+            Import SiteBoD JSON, or register identity + link/attach an existing
+            BoD artifact
+          </p>
+        </Link>
         <Link className="feature-link" to="/standards">
           <h2>Standards &amp; defaults</h2>
-          <p>Plane naming, SU baselines, coolant / CDU conventions</p>
+          <p>Plane naming, SU baselines, Data Center Cooling (incl. RDHX)</p>
         </Link>
         <Link className="feature-link" to="/rack-types">
           <h2>Rack types table</h2>
@@ -58,7 +65,9 @@ export function Home() {
       {store.siteBods.length === 0 ? (
         <div className="empty">
           No site BoDs yet.{' '}
-          <Link to="/sites/new">Create one from a template</Link>.
+          <Link to="/sites/new">Create one from a template</Link>
+          {' · '}
+          <Link to="/sites/import">Add an existing BoD</Link>.
         </div>
       ) : (
         <div className="list-rows">

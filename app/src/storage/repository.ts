@@ -42,6 +42,15 @@ function migrateTemplates(templates: BodTemplate[]): BodTemplate[] {
   });
 }
 
+function migrateSiteBods(siteBods: SiteBod[]): SiteBod[] {
+  return siteBods.map((s) => ({
+    ...s,
+    artifactLink: s.artifactLink ?? '',
+    artifactFileName: s.artifactFileName ?? '',
+    artifactBody: s.artifactBody ?? '',
+  }));
+}
+
 function loadRaw(): AppStore {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -50,6 +59,8 @@ function loadRaw(): AppStore {
     if (parsed.version !== 1) return createSeedStore();
     parsed.standards = migrateStandards(parsed.standards);
     parsed.templates = migrateTemplates(parsed.templates);
+    parsed.siteBods = migrateSiteBods(parsed.siteBods ?? []);
+    parsed.rackMatrices = parsed.rackMatrices ?? [];
     return parsed;
   } catch {
     return createSeedStore();
@@ -197,6 +208,128 @@ export function deleteSiteBod(id: string): void {
   store.siteBods = store.siteBods.filter((s) => s.id !== id);
   store.rackMatrices = store.rackMatrices.filter((m) => m.siteBodId !== id);
   save(store);
+}
+
+export type ImportSiteMode = 'always-new' | 'overwrite-by-id' | 'overwrite-by-site-code';
+
+export interface ImportSiteBodInput {
+  site: Omit<SiteBod, 'id' | 'createdAt' | 'updatedAt'> & {
+    id?: string;
+    createdAt?: string;
+    updatedAt?: string;
+  };
+  rackMatrix?: RackTypeMatrix;
+  mode?: ImportSiteMode;
+}
+
+/**
+ * Add an existing site BoD into the store (from JSON import or register form).
+ * Default mode always creates a new id so LAN imports do not clobber silently.
+ */
+export function importSiteBod(input: ImportSiteBodInput): SiteBod {
+  const store = loadRaw();
+  const now = new Date().toISOString();
+  const mode = input.mode ?? 'always-new';
+
+  const {
+    id: sourceId,
+    createdAt: sourceCreated,
+    updatedAt: _sourceUpdated,
+    ...fields
+  } = input.site;
+
+  let targetId: string | undefined;
+  if (mode === 'overwrite-by-id' && sourceId) {
+    const idx = store.siteBods.findIndex((s) => s.id === sourceId);
+    if (idx >= 0) targetId = sourceId;
+  } else if (mode === 'overwrite-by-site-code' && fields.siteCode) {
+    const match = store.siteBods.find(
+      (s) => s.siteCode.toLowerCase() === fields.siteCode.toLowerCase(),
+    );
+    if (match) targetId = match.id;
+  }
+
+  if (targetId) {
+    const idx = store.siteBods.findIndex((s) => s.id === targetId);
+    const prev = store.siteBods[idx];
+    const updated: SiteBod = {
+      ...prev,
+      ...fields,
+      id: targetId,
+      createdAt: prev.createdAt,
+      updatedAt: now,
+    };
+    store.siteBods[idx] = updated;
+    if (input.rackMatrix) {
+      const matrix: RackTypeMatrix = {
+        ...input.rackMatrix,
+        id: input.rackMatrix.id || `rack-${updated.id}`,
+        siteBodId: updated.id,
+        siteLabel:
+          input.rackMatrix.siteLabel ||
+          updated.siteCode ||
+          updated.name,
+        gpuFamilyLabel:
+          input.rackMatrix.gpuFamilyLabel || updated.gpuFamily,
+        updatedAt: now,
+      };
+      const mIdx = store.rackMatrices.findIndex(
+        (m) => m.siteBodId === updated.id,
+      );
+      if (mIdx >= 0) store.rackMatrices[mIdx] = matrix;
+      else store.rackMatrices.push(matrix);
+    }
+    save(store);
+    return updated;
+  }
+
+  const created: SiteBod = {
+    ...fields,
+    id: uid('bod'),
+    createdAt: sourceCreated || now,
+    updatedAt: now,
+  };
+  store.siteBods.push(created);
+
+  if (input.rackMatrix) {
+    store.rackMatrices.push({
+      ...input.rackMatrix,
+      id: `rack-${created.id}`,
+      siteBodId: created.id,
+      siteLabel:
+        input.rackMatrix.siteLabel || created.siteCode || created.name,
+      gpuFamilyLabel:
+        input.rackMatrix.gpuFamilyLabel || created.gpuFamily,
+      updatedAt: now,
+    });
+  } else if (!store.rackMatrices.some((m) => m.siteBodId === created.id)) {
+    store.rackMatrices.push(
+      emptyRackMatrix(
+        created.id,
+        created.siteCode || created.name,
+        created.gpuFamily,
+      ),
+    );
+  }
+
+  save(store);
+  return created;
+}
+
+/** Single-site export matching the import shape (plus optional rack matrix). */
+export function exportSiteBodJson(id: string): string {
+  const store = loadRaw();
+  const site = store.siteBods.find((s) => s.id === id);
+  if (!site) throw new Error('Site BoD not found');
+  const rackMatrix = store.rackMatrices.find((m) => m.siteBodId === id);
+  return JSON.stringify(
+    {
+      siteBod: site,
+      ...(rackMatrix ? { rackMatrix } : {}),
+    },
+    null,
+    2,
+  );
 }
 
 export function listRackMatrices(): RackTypeMatrix[] {

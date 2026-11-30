@@ -1,0 +1,261 @@
+import { blankSiteBod } from '../data/seed';
+import type {
+  BodStatus,
+  CduTopology,
+  CoolingMode,
+  CpuPlan,
+  GpuRail,
+  NetworkSwitchPlan,
+  RackTypeMatrix,
+  SiteBod,
+  StoragePlan,
+} from '../types/models';
+
+const GPU_RAILS: GpuRail[] = ['Rack Server / HGX', 'Rack Scale (NVL72)'];
+const COOLING_MODES: CoolingMode[] = ['liquid', 'air', 'hybrid', 'rdhx'];
+const CDU_TOPOLOGIES: CduTopology[] = [
+  'in-rack',
+  'end-of-row',
+  'perimeter',
+  'none (air-only)',
+];
+const STATUSES: BodStatus[] = [
+  'Draft',
+  'Planning',
+  'ARB pending',
+  'ARB approved',
+  'Issued for design',
+  'Issued for construction',
+];
+
+export interface ParsedSiteImport {
+  site: Omit<SiteBod, 'id' | 'createdAt' | 'updatedAt'> & {
+    id?: string;
+    createdAt?: string;
+    updatedAt?: string;
+  };
+  rackMatrix?: RackTypeMatrix;
+  /** Original id from file, if any — for overwrite matching */
+  sourceId?: string;
+  sourceSiteCode?: string;
+}
+
+export interface ParseImportResult {
+  items: ParsedSiteImport[];
+  warnings: string[];
+}
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+function asString(v: unknown, fallback = ''): string {
+  if (typeof v === 'string') return v;
+  if (typeof v === 'number' || typeof v === 'boolean') return String(v);
+  return fallback;
+}
+
+function asNumber(v: unknown, fallback = 0): number {
+  if (typeof v === 'number' && Number.isFinite(v)) return v;
+  if (typeof v === 'string' && v.trim() !== '') {
+    const n = Number(v);
+    if (Number.isFinite(n)) return n;
+  }
+  return fallback;
+}
+
+function asSwitchPlan(v: unknown, fallback: NetworkSwitchPlan): NetworkSwitchPlan {
+  if (!isRecord(v)) return { ...fallback };
+  return {
+    count: asNumber(v.count, fallback.count),
+    type: asString(v.type, fallback.type),
+    notes: asString(v.notes, fallback.notes),
+  };
+}
+
+function asCpu(v: unknown, fallback: CpuPlan): CpuPlan {
+  if (!isRecord(v)) return { ...fallback };
+  return {
+    nodeCount: asNumber(v.nodeCount, fallback.nodeCount),
+    rackCount: asNumber(v.rackCount, fallback.rackCount),
+    notes: asString(v.notes, fallback.notes),
+  };
+}
+
+function asStorage(v: unknown, fallback: StoragePlan): StoragePlan {
+  if (!isRecord(v)) return { ...fallback };
+  return {
+    nodeCount: asNumber(v.nodeCount, fallback.nodeCount),
+    capacityPb: asNumber(v.capacityPb, fallback.capacityPb),
+    rackCount: asNumber(v.rackCount, fallback.rackCount),
+    notes: asString(v.notes, fallback.notes),
+  };
+}
+
+function pickEnum<T extends string>(
+  v: unknown,
+  allowed: readonly T[],
+  fallback: T,
+): T {
+  if (typeof v === 'string' && (allowed as readonly string[]).includes(v)) {
+    return v as T;
+  }
+  return fallback;
+}
+
+/** Normalize one object into a SiteBod-shaped record (missing fields filled). */
+export function normalizeSiteBod(
+  raw: unknown,
+  defaultTemplateId: string,
+): ParsedSiteImport {
+  const base = blankSiteBod(defaultTemplateId);
+  if (!isRecord(raw)) {
+    return { site: base };
+  }
+
+  const site: ParsedSiteImport['site'] = {
+    templateId: asString(raw.templateId, defaultTemplateId) || defaultTemplateId,
+    name: asString(raw.name, base.name),
+    siteCode: asString(raw.siteCode, base.siteCode),
+    location: asString(raw.location, base.location),
+    powerBudgetMw: asNumber(raw.powerBudgetMw, base.powerBudgetMw),
+    gpuFamily: asString(raw.gpuFamily, base.gpuFamily) || base.gpuFamily,
+    gpuRail: pickEnum(raw.gpuRail, GPU_RAILS, base.gpuRail),
+    suCount: asNumber(raw.suCount, base.suCount),
+    suBaselineOverride: asString(
+      raw.suBaselineOverride,
+      base.suBaselineOverride ?? '',
+    ),
+    northSouth: asSwitchPlan(raw.northSouth, base.northSouth),
+    eastWest: asSwitchPlan(raw.eastWest, base.eastWest),
+    cpu: asCpu(raw.cpu, base.cpu),
+    storage: asStorage(raw.storage, base.storage),
+    coolingMode: pickEnum(raw.coolingMode, COOLING_MODES, base.coolingMode),
+    coolant: asString(raw.coolant, base.coolant) || base.coolant,
+    cduTopology: pickEnum(raw.cduTopology, CDU_TOPOLOGIES, base.cduTopology),
+    status: pickEnum(raw.status, STATUSES, base.status),
+    notes: asString(raw.notes, base.notes),
+    artifactLink: asString(raw.artifactLink, ''),
+    artifactFileName: asString(raw.artifactFileName, ''),
+    artifactBody: asString(raw.artifactBody, ''),
+  };
+
+  if (typeof raw.id === 'string' && raw.id) {
+    site.id = raw.id;
+  }
+  if (typeof raw.createdAt === 'string') site.createdAt = raw.createdAt;
+  if (typeof raw.updatedAt === 'string') site.updatedAt = raw.updatedAt;
+
+  let rackMatrix: RackTypeMatrix | undefined;
+  if (isRecord(raw.rackMatrix)) {
+    rackMatrix = raw.rackMatrix as unknown as RackTypeMatrix;
+  }
+
+  return {
+    site,
+    rackMatrix,
+    sourceId: typeof raw.id === 'string' ? raw.id : undefined,
+    sourceSiteCode: site.siteCode || undefined,
+  };
+}
+
+/**
+ * Parse JSON text into one or more site imports.
+ * Accepts:
+ * - a SiteBod object
+ * - { siteBod | site, rackMatrix? }
+ * - { siteBods: SiteBod[] }
+ * - AppStore-like { version, siteBods, rackMatrices? }
+ * - SiteBod[]
+ */
+export function parseSiteBodImportJson(
+  text: string,
+  defaultTemplateId: string,
+): ParseImportResult {
+  const warnings: string[] = [];
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new Error('Invalid JSON — paste or upload a SiteBoD / store export.');
+  }
+
+  const items: ParsedSiteImport[] = [];
+
+  if (Array.isArray(parsed)) {
+    for (const row of parsed) {
+      items.push(normalizeSiteBod(row, defaultTemplateId));
+    }
+  } else if (isRecord(parsed)) {
+    if (Array.isArray(parsed.siteBods)) {
+      const matrices = Array.isArray(parsed.rackMatrices)
+        ? (parsed.rackMatrices as RackTypeMatrix[])
+        : [];
+      for (const row of parsed.siteBods) {
+        const item = normalizeSiteBod(row, defaultTemplateId);
+        if (item.sourceId) {
+          const match = matrices.find((m) => m.siteBodId === item.sourceId);
+          if (match) item.rackMatrix = match;
+        }
+        items.push(item);
+      }
+      if (parsed.version != null && parsed.version !== 1) {
+        warnings.push(
+          `Store version ${String(parsed.version)} — imported siteBods only.`,
+        );
+      }
+    } else if (isRecord(parsed.siteBod) || isRecord(parsed.site)) {
+      const body = (parsed.siteBod ?? parsed.site) as Record<string, unknown>;
+      const item = normalizeSiteBod(body, defaultTemplateId);
+      if (isRecord(parsed.rackMatrix)) {
+        item.rackMatrix = parsed.rackMatrix as unknown as RackTypeMatrix;
+      }
+      items.push(item);
+    } else if (
+      typeof parsed.name === 'string' ||
+      typeof parsed.siteCode === 'string' ||
+      typeof parsed.templateId === 'string'
+    ) {
+      items.push(normalizeSiteBod(parsed, defaultTemplateId));
+    } else {
+      throw new Error(
+        'Unrecognized JSON shape. Expected a SiteBoD, { siteBod }, { siteBods }, or an array.',
+      );
+    }
+  } else {
+    throw new Error('JSON root must be an object or array.');
+  }
+
+  if (items.length === 0) {
+    throw new Error('No site BoD records found in the JSON.');
+  }
+
+  for (const item of items) {
+    if (!item.site.name && !item.site.siteCode) {
+      warnings.push('A record is missing both name and siteCode.');
+    }
+    if (
+      item.site.templateId &&
+      item.site.templateId !== defaultTemplateId &&
+      !item.site.templateId.startsWith('tmpl-')
+    ) {
+      // soft note only
+    }
+  }
+
+  return { items, warnings };
+}
+
+export { scrapeIdentityFromMarkdown } from './siteBodDocument';
+
+export function downloadJson(filename: string, data: unknown): void {
+  const blob = new Blob([JSON.stringify(data, null, 2)], {
+    type: 'application/json',
+  });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}

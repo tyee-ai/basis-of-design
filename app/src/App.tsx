@@ -6,6 +6,7 @@ import { TemplateDetail } from './pages/TemplateDetail';
 import { ModuleView } from './pages/ModuleView';
 import { Sites } from './pages/Sites';
 import { SiteBodForm } from './pages/SiteBodForm';
+import { ImportSiteBod } from './pages/ImportSiteBod';
 import { Standards } from './pages/Standards';
 import { RackTypes } from './pages/RackTypes';
 import { Reachability } from './pages/Reachability';
@@ -24,6 +25,7 @@ export default function App() {
           />
           <Route path="sites" element={<Sites />} />
           <Route path="sites/new" element={<SiteBodForm />} />
+          <Route path="sites/import" element={<ImportSiteBod />} />
           <Route path="sites/:id" element={<SiteBodForm />} />
           <Route path="standards" element={<Standards />} />
           <Route path="rack-types" element={<RackTypes />} />

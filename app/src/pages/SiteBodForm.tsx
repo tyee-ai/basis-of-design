@@ -9,6 +9,7 @@ import {
   COOLING_MODES,
   coolingModeLabel,
 } from '../data/cooling';
+import { downloadJson } from '../lib/siteBodImport';
 import type {
   BodStatus,
   CduTopology,
@@ -81,6 +82,9 @@ export function SiteBodForm() {
             cduTopology: existing.cduTopology,
             status: existing.status,
             notes: existing.notes,
+            artifactLink: existing.artifactLink ?? '',
+            artifactFileName: existing.artifactFileName ?? '',
+            artifactBody: existing.artifactBody ?? '',
           }
         : {
             ...blankSiteBod(defaultTemplate),
@@ -90,6 +94,14 @@ export function SiteBodForm() {
           },
   );
   const [toast, setToast] = useState<string | null>(null);
+  const [showArtifact, setShowArtifact] = useState(
+    () =>
+      Boolean(
+        existing?.artifactBody ||
+          existing?.artifactLink ||
+          existing?.artifactFileName,
+      ),
+  );
 
   const suHint = useMemo(
     () => lookupSuHint(store.standards, form.gpuFamily, form.gpuRail),
@@ -147,9 +159,24 @@ export function SiteBodForm() {
             All site BoDs
           </Link>
           {existing && (
-            <Link className="btn" to={`/rack-types?site=${existing.id}`}>
-              Rack matrix
-            </Link>
+            <>
+              <Link className="btn" to={`/rack-types?site=${existing.id}`}>
+                Rack matrix
+              </Link>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  const json = actions.exportSiteBodJson(existing.id);
+                  const safe = (existing.siteCode || existing.name || existing.id)
+                    .replace(/[^\w.-]+/g, '_');
+                  downloadJson(`${safe}-site-bod.json`, JSON.parse(json));
+                  setToast('Exported site BoD JSON');
+                }}
+              >
+                Export JSON
+              </button>
+            </>
           )}
         </div>
       </div>
@@ -575,6 +602,54 @@ export function SiteBodForm() {
               />
             </div>
           </div>
+        </div>
+
+        <div className="panel">
+          <h2>Existing BoD artifact</h2>
+          <p className="panel-meta">
+            Optional link or attached markdown/text for a BoD that already
+            exists outside this form.{' '}
+            <button
+              type="button"
+              className="btn btn-ghost"
+              style={{ padding: '0.15rem 0.5rem', fontSize: '0.85rem' }}
+              onClick={() => setShowArtifact((v) => !v)}
+            >
+              {showArtifact ? 'Hide' : 'Show'}
+            </button>
+          </p>
+          {showArtifact && (
+            <div className="grid-2">
+              <div className="field">
+                <label htmlFor="artifactLink">Link or LAN path</label>
+                <input
+                  id="artifactLink"
+                  value={form.artifactLink ?? ''}
+                  onChange={(e) => set('artifactLink', e.target.value)}
+                  placeholder="\\\\files\\bod\\YVR1\\… or https://…"
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="artifactFileName">Artifact file name</label>
+                <input
+                  id="artifactFileName"
+                  value={form.artifactFileName ?? ''}
+                  onChange={(e) => set('artifactFileName', e.target.value)}
+                  placeholder="foundation-yvr1.md"
+                />
+              </div>
+              <div className="field span-2">
+                <label htmlFor="artifactBody">Artifact body (markdown / text)</label>
+                <textarea
+                  id="artifactBody"
+                  className="mono-area"
+                  rows={8}
+                  value={form.artifactBody ?? ''}
+                  onChange={(e) => set('artifactBody', e.target.value)}
+                />
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="actions">

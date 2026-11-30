@@ -130,6 +130,15 @@ export interface SiteBod {
   cduTopology: CduTopology;
   status: BodStatus;
   notes: string;
+  /**
+   * Optional link/path to an existing BoD document (LAN share, URL, file path).
+   * Used when registering a BoD that already exists outside the form.
+   */
+  artifactLink?: string;
+  /** Original filename when a BoD markdown/text artifact was attached. */
+  artifactFileName?: string;
+  /** Pasted or uploaded BoD artifact body (markdown/text) kept in localStorage. */
+  artifactBody?: string;
   createdAt: string;
   updatedAt: string;
 }
