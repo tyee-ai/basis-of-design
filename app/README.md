@@ -16,16 +16,24 @@ Build: `npm run build` · Preview: `npm run preview`
 From the **repo root** (not `app/`):
 
 ```bash
-# From repo root:
-./scripts/generate-lan-certs.sh 192.168.1.50 bod.local
+./scripts/generate-lan-certs.sh 192.168.1.227 bod.local
 docker compose up --build -d
 ```
 
-- Image: multi-stage `app/Dockerfile` (Vite build → nginx)
-- Ports: `80` redirects to `443` (TLS)
+- Image: multi-stage `app/Dockerfile` (Vite build → **nginx** TLS)
+- Host ports (compose env): `BOD_HTTPS_PORT` default **7443**, `BOD_HTTP_PORT` default **8080**
+- Inside the container nginx listens on 443/80; HTTP redirects to `https://$host:$BOD_HTTPS_PORT`
 - Certs volume: `./certs` → `/etc/nginx/certs` (`tls.crt`, `tls.key`)
 
-Open `https://<lan-ip>/`. For a trusted LAN CA: `./scripts/generate-lan-certs.sh --mkcert <lan-ip> bod.local` after `mkcert -install`.
+Open **`https://192.168.1.227:7443/`**.
+
+Override ports:
+
+```bash
+BOD_HTTPS_PORT=7443 BOD_HTTP_PORT=8080 docker compose up --build -d
+```
+
+Trusted LAN CA: `mkcert -install && ./scripts/generate-lan-certs.sh --mkcert 192.168.1.227 bod.local`
 
 ## Persistence
 

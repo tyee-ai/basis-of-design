@@ -19,8 +19,8 @@ Writes:
 
 Examples:
   $(basename "$0")
-  $(basename "$0") 192.168.1.50 bod.home
-  $(basename "$0") --mkcert 192.168.1.50
+  $(basename "$0") 192.168.1.227 bod.home
+  $(basename "$0") --mkcert 192.168.1.227
 
 Env:
   CERT_DIR   Output directory (default: repo certs/)

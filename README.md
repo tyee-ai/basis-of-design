@@ -95,24 +95,26 @@ Open the printed local URL (typically `http://localhost:5173`).
 Multi-stage image builds the Vite app and serves it with **nginx over TLS**. Certificates are mounted from `./certs` (`tls.crt` + `tls.key`).
 
 ```bash
-# 1) Generate LAN certs (replace with your host LAN IP)
+# 1) Generate LAN certs (Drew's host example: 192.168.1.227)
 chmod +x scripts/generate-lan-certs.sh
-./scripts/generate-lan-certs.sh 192.168.1.50 bod.local
+./scripts/generate-lan-certs.sh 192.168.1.227 bod.local
 
 # Trusted local CA (optional, no browser warning):
-# mkcert -install && ./scripts/generate-lan-certs.sh --mkcert 192.168.1.50 bod.local
+# mkcert -install && ./scripts/generate-lan-certs.sh --mkcert 192.168.1.227 bod.local
 
-# 2) Build and run (HTTP :80 → HTTPS :443)
+# 2) Build and run — HTTPS on host port 7443 (override with BOD_HTTPS_PORT)
 docker compose up --build -d
+# optional: BOD_HTTPS_PORT=7443 BOD_HTTP_PORT=8080 docker compose up --build -d
 ```
 
-Open `https://192.168.1.50/` or `https://localhost/`. Details: [`certs/README.md`](certs/README.md).
+Open **`https://192.168.1.227:7443/`**. HTTP on host `:8080` redirects to HTTPS `:7443`. Details: [`certs/README.md`](certs/README.md), [`.env.example`](.env.example).
 
 Equivalent without compose:
 
 ```bash
 docker build -t bod-workspace:local ./app
-docker run --rm -p 80:80 -p 443:443 \
+docker run --rm -e BOD_HTTPS_PORT=7443 \
+  -p 8080:80 -p 7443:443 \
   -v "$(pwd)/certs:/etc/nginx/certs:ro" \
   bod-workspace:local
 ```

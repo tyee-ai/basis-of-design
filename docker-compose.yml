@@ -4,10 +4,13 @@ services:
       context: ./app
       dockerfile: Dockerfile
     image: bod-workspace:local
+    environment:
+      # Used by nginx template for HTTP→HTTPS redirects (must match published HTTPS host port)
+      BOD_HTTPS_PORT: ${BOD_HTTPS_PORT:-7443}
     ports:
-      # LAN: HTTPS on 443; HTTP on 80 redirects to HTTPS
-      - "80:80"
-      - "443:443"
+      # Host ports are configurable; container still uses nginx 80 / 443
+      - "${BOD_HTTP_PORT:-8080}:80"
+      - "${BOD_HTTPS_PORT:-7443}:443"
     volumes:
       # Place tls.crt + tls.key here (see certs/README.md / scripts/generate-lan-certs.sh)
       - ./certs:/etc/nginx/certs:ro

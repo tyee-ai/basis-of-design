@@ -1,11 +1,11 @@
-# HTTP → HTTPS redirect
+# HTTP → HTTPS redirect (host port from BOD_HTTPS_PORT via envsubst)
 server {
   listen 80;
   server_name _;
-  return 301 https://$host$request_uri;
+  return 301 https://$host:${BOD_HTTPS_PORT}$request_uri;
 }
 
-# TLS app server
+# TLS app server (container port 443; host maps e.g. 7443→443)
 server {
   listen 443 ssl;
   http2 on;
