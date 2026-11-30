@@ -1,0 +1,14 @@
+services:
+  bod-app:
+    build:
+      context: ./app
+      dockerfile: Dockerfile
+    image: bod-workspace:local
+    ports:
+      # LAN: HTTPS on 443; HTTP on 80 redirects to HTTPS
+      - "80:80"
+      - "443:443"
+    volumes:
+      # Place tls.crt + tls.key here (see certs/README.md / scripts/generate-lan-certs.sh)
+      - ./certs:/etc/nginx/certs:ro
+    restart: unless-stopped

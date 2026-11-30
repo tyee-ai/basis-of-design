@@ -80,6 +80,8 @@ Do not invent site-specific SU sizes unless Foundation records an override.
 
 A Vite + React + TypeScript UI under [`app/`](app/) for managing BoD work locally (localStorage persistence; models ready for a future API).
 
+### Dev (Node on the host)
+
 ```bash
 cd app
 npm install
@@ -87,6 +89,33 @@ npm run dev
 ```
 
 Open the printed local URL (typically `http://localhost:5173`).
+
+### Docker / HTTPS (recommended for home LAN)
+
+Multi-stage image builds the Vite app and serves it with **nginx over TLS**. Certificates are mounted from `./certs` (`tls.crt` + `tls.key`).
+
+```bash
+# 1) Generate LAN certs (replace with your host LAN IP)
+chmod +x scripts/generate-lan-certs.sh
+./scripts/generate-lan-certs.sh 192.168.1.50 bod.local
+
+# Trusted local CA (optional, no browser warning):
+# mkcert -install && ./scripts/generate-lan-certs.sh --mkcert 192.168.1.50 bod.local
+
+# 2) Build and run (HTTP :80 → HTTPS :443)
+docker compose up --build -d
+```
+
+Open `https://192.168.1.50/` or `https://localhost/`. Details: [`certs/README.md`](certs/README.md).
+
+Equivalent without compose:
+
+```bash
+docker build -t bod-workspace:local ./app
+docker run --rm -p 80:80 -p 443:443 \
+  -v "$(pwd)/certs:/etc/nginx/certs:ro" \
+  bod-workspace:local
+```
 
 | Area | Route | What it does |
 | --- | --- | --- |
@@ -102,6 +131,9 @@ Auth, multi-user sync, and ARB automation are out of scope for v1 (stub labels o
 
 ```text
 README.md                 # this file
+docker-compose.yml        # HTTPS nginx container for the BoD app
+certs/                    # Mounted TLS material (generate locally; not committed)
+scripts/generate-lan-certs.sh
 app/                      # BoD workspace web app (Vite + React + TypeScript)
 docs/bod-template/        # fill-in-the-blank template set (00–06 + README)
 docs/project-context.md   # project purpose and conventions
