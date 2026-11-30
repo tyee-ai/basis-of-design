@@ -1,4 +1,5 @@
 import { Link, useParams } from 'react-router-dom';
+import { getModuleContent } from '../content/moduleCatalog';
 import { useAppStore } from '../hooks/useStore';
 
 export function TemplateDetail() {
@@ -16,6 +17,8 @@ export function TemplateDetail() {
       </div>
     );
   }
+
+  const cpu = template.modules.find((m) => m.id === 'cpu-nodes');
 
   return (
     <div>
@@ -37,6 +40,20 @@ export function TemplateDetail() {
         </div>
       </div>
 
+      {cpu && (
+        <div className="workflow-strip" style={{ marginTop: 0, marginBottom: '1rem' }}>
+          <strong>CPU Node 2.0:</strong> open the blank module or download the
+          source docx.{' '}
+          <Link to={`/templates/${template.id}/modules/cpu-nodes`}>
+            Open CPU Node 2.0
+          </Link>
+          {' · '}
+          <a href="/docs/CPU_Node_2.0_BoD_Module_template.docx" download>
+            Download docx
+          </a>
+        </div>
+      )}
+
       <div className="panel">
         <div className="panel-meta">
           Version {template.version}
@@ -44,6 +61,10 @@ export function TemplateDetail() {
           {new Date(template.updatedAt).toLocaleString()}
         </div>
         <h2>Modules</h2>
+        <p className="panel-meta">
+          Click <strong>Open</strong> to view the fill-in template content in
+          the app.
+        </p>
         <div className="table-wrap">
           <table className="data">
             <thead>
@@ -51,27 +72,49 @@ export function TemplateDetail() {
                 <th>Module</th>
                 <th>Description</th>
                 <th>Status</th>
+                <th />
               </tr>
             </thead>
             <tbody>
-              {template.modules.map((m) => (
-                <tr key={m.id}>
-                  <td>
-                    <strong>{m.name}</strong>
-                    <div className="mono" style={{ color: 'var(--ink-muted)' }}>
-                      {m.id}
-                    </div>
-                  </td>
-                  <td>{m.description}</td>
-                  <td>
-                    {m.stub ? (
-                      <span className="badge stub">Stub</span>
-                    ) : (
-                      <span className="badge">In scope</span>
-                    )}
-                  </td>
-                </tr>
-              ))}
+              {template.modules.map((m) => {
+                const catalog = getModuleContent(m.id);
+                return (
+                  <tr key={m.id}>
+                    <td>
+                      <strong>{m.name}</strong>
+                      <div
+                        className="mono"
+                        style={{ color: 'var(--ink-muted)' }}
+                      >
+                        {catalog?.sourcePath ?? m.id}
+                      </div>
+                    </td>
+                    <td>{m.description}</td>
+                    <td>
+                      {m.stub ? (
+                        <span className="badge stub">Stub</span>
+                      ) : (
+                        <span className="badge">In scope</span>
+                      )}
+                    </td>
+                    <td>
+                      <div className="actions">
+                        <Link
+                          className="btn btn-primary"
+                          to={`/templates/${template.id}/modules/${m.id}`}
+                        >
+                          Open
+                        </Link>
+                        {catalog?.docxHref ? (
+                          <a className="btn" href={catalog.docxHref} download>
+                            Docx
+                          </a>
+                        ) : null}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

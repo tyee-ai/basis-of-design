@@ -37,7 +37,9 @@ export function Templates() {
           <h1>Templates</h1>
           <p className="lede">
             Browse and select a BoD template set. Seeded canonical template
-            mirrors <span className="mono">docs/bod-template</span>.
+            mirrors <span className="mono">docs/bod-template</span>. Open a
+            set, then open a module (e.g. <strong>CPU Node 2.0</strong>) to read
+            it in the app.
           </p>
         </div>
         <div className="actions">
@@ -109,6 +111,15 @@ export function Templates() {
                 {t.modules.length} modules ·{' '}
                 {t.modules.filter((m) => m.stub).length} stub
                 {t.modules.filter((m) => m.stub).length === 1 ? '' : 's'}
+                {t.modules.some((m) => m.id === 'cpu-nodes') ? (
+                  <>
+                    {' '}
+                    ·{' '}
+                    <Link to={`/templates/${t.id}/modules/cpu-nodes`}>
+                      CPU Node 2.0
+                    </Link>
+                  </>
+                ) : null}
               </p>
             </div>
             <div className="actions">

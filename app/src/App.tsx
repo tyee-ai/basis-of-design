@@ -3,6 +3,7 @@ import { Layout } from './components/Layout';
 import { Home } from './pages/Home';
 import { Templates } from './pages/Templates';
 import { TemplateDetail } from './pages/TemplateDetail';
+import { ModuleView } from './pages/ModuleView';
 import { Sites } from './pages/Sites';
 import { SiteBodForm } from './pages/SiteBodForm';
 import { Standards } from './pages/Standards';
@@ -16,6 +17,10 @@ export default function App() {
           <Route index element={<Home />} />
           <Route path="templates" element={<Templates />} />
           <Route path="templates/:id" element={<TemplateDetail />} />
+          <Route
+            path="templates/:id/modules/:moduleId"
+            element={<ModuleView />}
+          />
           <Route path="sites" element={<Sites />} />
           <Route path="sites/new" element={<SiteBodForm />} />
           <Route path="sites/:id" element={<SiteBodForm />} />

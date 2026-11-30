@@ -26,8 +26,9 @@ export const CANONICAL_MODULES: BodTemplate['modules'] = [
   },
   {
     id: 'cpu-nodes',
-    name: 'CPU nodes',
-    description: 'CPU Node 2.0 compute nodes and racks',
+    name: 'CPU Node 2.0',
+    description:
+      'CPU Node 2.0 compute nodes and racks (03-cpu-nodes.md + CPU_Node_2.0_BoD_Module_template.docx)',
   },
   {
     id: 'gpu-nodes',
@@ -115,8 +116,8 @@ export function defaultTemplate(): BodTemplate {
     id: 'tmpl-canonical',
     name: 'Canonical BoD template set',
     description:
-      'Vendor-neutral fill-in-the-blank foundation + modules (00–06), seeded from docs/bod-template.',
-    version: '1.0',
+      'Vendor-neutral fill-in-the-blank foundation + modules (00–06), seeded from docs/bod-template. Open modules (including CPU Node 2.0) from the template detail page.',
+    version: '1.1',
     modules: CANONICAL_MODULES,
     createdAt: now,
     updatedAt: now,

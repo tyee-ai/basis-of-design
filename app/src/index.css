@@ -535,6 +535,66 @@ table.data td.row-label {
   color: var(--ink);
 }
 
+.md-body {
+  font-size: 0.95rem;
+  line-height: 1.55;
+  color: var(--ink);
+  overflow-x: auto;
+}
+
+.md-body h1,
+.md-body h2,
+.md-body h3 {
+  margin-top: 1.25em;
+}
+
+.md-body h1:first-child,
+.md-body h2:first-child,
+.md-body h3:first-child {
+  margin-top: 0;
+}
+
+.md-body table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+  margin: 0.75rem 0 1rem;
+}
+
+.md-body th,
+.md-body td {
+  border: 1px solid var(--line);
+  padding: 0.4rem 0.55rem;
+  text-align: left;
+  vertical-align: top;
+}
+
+.md-body th {
+  background: #f0f3f6;
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ink-muted);
+}
+
+.md-body code {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  background: rgba(18, 23, 31, 0.06);
+  padding: 0.1em 0.3em;
+  border-radius: 3px;
+}
+
+.md-body hr {
+  border: none;
+  border-top: 1px solid var(--line);
+  margin: 1.25rem 0;
+}
+
+.md-body p {
+  color: var(--ink);
+}
+
 @media (max-width: 900px) {
   .app-shell {
     grid-template-columns: 1fr;

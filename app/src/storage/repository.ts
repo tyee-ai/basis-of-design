@@ -1,4 +1,9 @@
-import { createSeedStore, defaultStandards, emptyRackMatrix } from '../data/seed';
+import {
+  CANONICAL_MODULES,
+  createSeedStore,
+  defaultStandards,
+  emptyRackMatrix,
+} from '../data/seed';
 import type {
   AppStore,
   BodTemplate,
@@ -24,6 +29,19 @@ function migrateStandards(standards: ProjectStandards): ProjectStandards {
   };
 }
 
+/** Keep seeded template module labels/descriptions current (e.g. CPU Node 2.0). */
+function migrateTemplates(templates: BodTemplate[]): BodTemplate[] {
+  return templates.map((t) => {
+    if (!t.seeded) return t;
+    return {
+      ...t,
+      modules: CANONICAL_MODULES,
+      description:
+        'Vendor-neutral fill-in-the-blank foundation + modules (00–06), seeded from docs/bod-template. Open modules (including CPU Node 2.0) from the template detail page.',
+    };
+  });
+}
+
 function loadRaw(): AppStore {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -31,6 +49,7 @@ function loadRaw(): AppStore {
     const parsed = JSON.parse(raw) as AppStore;
     if (parsed.version !== 1) return createSeedStore();
     parsed.standards = migrateStandards(parsed.standards);
+    parsed.templates = migrateTemplates(parsed.templates);
     return parsed;
   } catch {
     return createSeedStore();

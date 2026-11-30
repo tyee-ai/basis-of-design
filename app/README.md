@@ -43,7 +43,7 @@ Data lives in `localStorage` key `bod-app-store-v1` via `src/storage/repository.
 
 | Feature | Path | Notes |
 | --- | --- | --- |
-| Templates | `/templates` | Seeded canonical set + add custom |
+| Templates | `/templates` | Seeded canonical set + add custom; open modules (CPU Node 2.0 at `/templates/tmpl-canonical/modules/cpu-nodes`) |
 | Create / edit site BoD | `/sites/new`, `/sites/:id` | Location, power, GPU, SUs, N-S/E-W, CPU, storage |
 | Standards & defaults | `/standards` | Planes, SU baselines, coolant/CDU |
 | Rack types matrix | `/rack-types?site=` | Foundation §3 columns by rack role |
