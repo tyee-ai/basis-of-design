@@ -262,6 +262,18 @@ p {
   margin-bottom: 0.85rem;
 }
 
+.panel-subhead {
+  font-family: var(--font-ui);
+  font-size: 1rem;
+  font-weight: 600;
+  margin: 1.15rem 0 0.65rem;
+  letter-spacing: -0.01em;
+}
+
+.panel-subhead:first-of-type {
+  margin-top: 0.35rem;
+}
+
 .stack {
   display: flex;
   flex-direction: column;

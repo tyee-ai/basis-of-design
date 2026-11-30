@@ -9,9 +9,13 @@ import {
 } from '../data/cooling';
 import { Toast } from '../components/Toast';
 import { useAppStore, useStoreActions } from '../hooks/useStore';
+import { docxToMarkdown, docxToPlainText } from '../lib/docxExtract';
+import {
+  parseSiteBodFromDocument,
+  scrapeIdentityFromMarkdown,
+} from '../lib/siteBodDocument';
 import {
   parseSiteBodImportJson,
-  scrapeIdentityFromMarkdown,
   type ParsedSiteImport,
 } from '../lib/siteBodImport';
 import type {
@@ -33,7 +37,41 @@ const STATUSES: BodStatus[] = [
 
 const RAILS: GpuRail[] = ['Rack Server / HGX', 'Rack Scale (NVL72)'];
 
-type Mode = 'json' | 'register';
+type Mode = 'import' | 'register';
+
+type SourceKind = 'json' | 'markdown' | 'docx' | 'unknown';
+
+function extOf(name: string): string {
+  const m = name.toLowerCase().match(/\.([a-z0-9]+)$/);
+  return m?.[1] ?? '';
+}
+
+function kindFromFile(file: File): SourceKind {
+  const ext = extOf(file.name);
+  if (ext === 'json' || file.type === 'application/json') return 'json';
+  if (
+    ext === 'md' ||
+    ext === 'markdown' ||
+    ext === 'txt' ||
+    file.type === 'text/markdown' ||
+    file.type === 'text/plain'
+  ) {
+    return 'markdown';
+  }
+  if (
+    ext === 'docx' ||
+    file.type ===
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+  ) {
+    return 'docx';
+  }
+  return 'unknown';
+}
+
+function looksLikeJson(text: string): boolean {
+  const t = text.trim();
+  return t.startsWith('{') || t.startsWith('[');
+}
 
 export function ImportSiteBod() {
   const store = useAppStore();
@@ -41,17 +79,18 @@ export function ImportSiteBod() {
   const navigate = useNavigate();
   const defaultTemplate = store.templates[0]?.id ?? '';
 
-  const [mode, setMode] = useState<Mode>('json');
+  const [mode, setMode] = useState<Mode>('import');
   const [toast, setToast] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
 
-  // JSON import
-  const [jsonText, setJsonText] = useState('');
+  const [pasteText, setPasteText] = useState('');
+  const [sourceLabel, setSourceLabel] = useState<string | null>(null);
+  const [sourceKind, setSourceKind] = useState<SourceKind>('unknown');
   const [importMode, setImportMode] = useState<ImportSiteMode>('always-new');
   const [preview, setPreview] = useState<ParsedSiteImport[] | null>(null);
 
-  // Register existing
   const [form, setForm] = useState(() => ({
     ...blankSiteBod(defaultTemplate),
     status: 'Issued for design' as BodStatus,
@@ -74,48 +113,153 @@ export function ImportSiteBod() {
     setForm((f) => ({ ...f, [key]: value }));
   }
 
-  function runParse(text: string) {
+  function applyParseResult(
+    result: { items: ParsedSiteImport[]; warnings: string[] },
+    kind: SourceKind,
+    label: string,
+    paste?: string,
+  ) {
+    setPreview(result.items);
+    setWarnings(result.warnings);
+    setSourceKind(kind);
+    setSourceLabel(label);
+    if (paste != null) setPasteText(paste);
+  }
+
+  function parseTextPayload(
+    text: string,
+    kindHint: SourceKind,
+    fileName?: string,
+  ) {
+    const templateId = form.templateId || defaultTemplate;
+    if (kindHint === 'json' || (kindHint === 'unknown' && looksLikeJson(text))) {
+      return {
+        result: parseSiteBodImportJson(text, templateId),
+        kind: 'json' as SourceKind,
+      };
+    }
+    return {
+      result: parseSiteBodFromDocument(text, {
+        defaultTemplateId: templateId,
+        fileName,
+        attachArtifact: true,
+      }),
+      kind: kindHint === 'unknown' ? ('markdown' as SourceKind) : kindHint,
+    };
+  }
+
+  function runParsePaste() {
     setError(null);
     setWarnings([]);
     setPreview(null);
-    if (!text.trim()) {
-      setError('Paste JSON or choose a .json file first.');
+    if (!pasteText.trim()) {
+      setError('Paste JSON or Markdown, or choose a file first.');
       return;
     }
     try {
-      const result = parseSiteBodImportJson(
-        text,
-        form.templateId || defaultTemplate,
-      );
-      setPreview(result.items);
-      setWarnings(result.warnings);
-      setJsonText(text);
+      const hint: SourceKind = looksLikeJson(pasteText) ? 'json' : 'markdown';
+      const { result, kind } = parseTextPayload(pasteText, hint);
+      applyParseResult(result, kind, kind === 'json' ? 'pasted JSON' : 'pasted Markdown', pasteText);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to parse JSON');
+      setError(e instanceof Error ? e.message : 'Failed to parse input');
     }
   }
 
-  async function onJsonFile(file: File | null) {
+  async function onImportFile(file: File | null) {
     if (!file) return;
-    const text = await file.text();
-    runParse(text);
+    setError(null);
+    setWarnings([]);
+    setPreview(null);
+    setBusy(true);
+    try {
+      const kind = kindFromFile(file);
+      if (kind === 'unknown') {
+        setError(
+          'Unsupported file. Use .json, .md / .markdown / .txt, or .docx.',
+        );
+        return;
+      }
+
+      if (kind === 'json') {
+        const text = await file.text();
+        const result = parseSiteBodImportJson(
+          text,
+          form.templateId || defaultTemplate,
+        );
+        applyParseResult(result, 'json', file.name, text);
+        return;
+      }
+
+      if (kind === 'markdown') {
+        const text = await file.text();
+        const result = parseSiteBodFromDocument(text, {
+          defaultTemplateId: form.templateId || defaultTemplate,
+          fileName: file.name,
+          attachArtifact: true,
+        });
+        applyParseResult(result, 'markdown', file.name, text);
+        return;
+      }
+
+      // docx
+      const buffer = await file.arrayBuffer();
+      let markdown = '';
+      const extraWarnings: string[] = [];
+      try {
+        const converted = await docxToMarkdown(buffer);
+        markdown = converted.markdown;
+        extraWarnings.push(...converted.messages.slice(0, 5));
+      } catch {
+        markdown = '';
+      }
+      if (!markdown) {
+        markdown = await docxToPlainText(buffer);
+        if (markdown) {
+          extraWarnings.push('DOCX markdown conversion empty — used plain text.');
+        }
+      }
+      if (!markdown.trim()) {
+        setError('Could not extract text from the Word document.');
+        return;
+      }
+      const result = parseSiteBodFromDocument(markdown, {
+        defaultTemplateId: form.templateId || defaultTemplate,
+        fileName: file.name,
+        attachArtifact: true,
+      });
+      applyParseResult(
+        { items: result.items, warnings: [...extraWarnings, ...result.warnings] },
+        'docx',
+        file.name,
+        markdown,
+      );
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to read file');
+    } finally {
+      setBusy(false);
+    }
   }
 
-  function onImportJson(e: FormEvent) {
+  function onImportSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
     let items = preview;
     if (!items?.length) {
+      if (!pasteText.trim()) {
+        setError('Upload a file or paste JSON / Markdown, then Preview.');
+        return;
+      }
       try {
-        const result = parseSiteBodImportJson(
-          jsonText,
-          form.templateId || defaultTemplate,
-        );
+        const hint: SourceKind = looksLikeJson(pasteText) ? 'json' : 'markdown';
+        const { result, kind } = parseTextPayload(pasteText, hint);
         items = result.items;
-        setPreview(result.items);
-        setWarnings(result.warnings);
+        applyParseResult(
+          result,
+          kind,
+          kind === 'json' ? 'pasted JSON' : 'pasted Markdown',
+        );
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to parse JSON');
+        setError(err instanceof Error ? err.message : 'Failed to parse input');
         return;
       }
     }
@@ -143,17 +287,46 @@ export function ImportSiteBod() {
 
   async function onArtifactFile(file: File | null) {
     if (!file) return;
-    const text = await file.text();
-    const scraped = scrapeIdentityFromMarkdown(text);
-    setForm((f) => ({
-      ...f,
-      name: f.name || scraped.name || file.name.replace(/\.[^.]+$/, ''),
-      siteCode: f.siteCode || scraped.siteCode || '',
-      location: f.location || scraped.location || '',
-      gpuFamily: scraped.gpuFamily || f.gpuFamily,
-      artifactFileName: file.name,
-      artifactBody: text,
-    }));
+    setError(null);
+    setBusy(true);
+    try {
+      const kind = kindFromFile(file);
+      let text = '';
+      if (kind === 'docx') {
+        const buffer = await file.arrayBuffer();
+        try {
+          text = (await docxToMarkdown(buffer)).markdown;
+        } catch {
+          text = '';
+        }
+        if (!text) text = await docxToPlainText(buffer);
+      } else if (kind === 'json') {
+        text = await file.text();
+      } else {
+        text = await file.text();
+      }
+      if (!text.trim()) {
+        setError('Could not read text from that file.');
+        return;
+      }
+      const scraped = scrapeIdentityFromMarkdown(
+        looksLikeJson(text) ? '' : text,
+      );
+      // If JSON artifact, still attach raw text; identity stays manual unless scraped
+      setForm((f) => ({
+        ...f,
+        name: f.name || scraped.name || file.name.replace(/\.[^.]+$/, ''),
+        siteCode: f.siteCode || scraped.siteCode || '',
+        location: f.location || scraped.location || '',
+        gpuFamily: scraped.gpuFamily || f.gpuFamily,
+        artifactFileName: file.name,
+        artifactBody: text,
+      }));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to read artifact file');
+    } finally {
+      setBusy(false);
+    }
   }
 
   function onRegister(e: FormEvent) {
@@ -193,8 +366,8 @@ export function ImportSiteBod() {
         <div>
           <h1>Add existing site BoD</h1>
           <p className="lede">
-            Import a SiteBoD JSON export, or register an existing BoD with
-            identity fields and an optional artifact (markdown / text / link).
+            Import SiteBoD JSON, a Markdown BoD, or a Word (.docx) document —
+            or register identity fields and attach an artifact.
           </p>
         </div>
         <div className="actions">
@@ -211,14 +384,14 @@ export function ImportSiteBod() {
         <button
           type="button"
           role="tab"
-          aria-selected={mode === 'json'}
-          className={`mode-tab${mode === 'json' ? ' active' : ''}`}
+          aria-selected={mode === 'import'}
+          className={`mode-tab${mode === 'import' ? ' active' : ''}`}
           onClick={() => {
-            setMode('json');
+            setMode('import');
             setError(null);
           }}
         >
-          Import JSON
+          Import file
         </button>
         <button
           type="button"
@@ -245,25 +418,34 @@ export function ImportSiteBod() {
         </div>
       )}
 
-      {mode === 'json' ? (
-        <form className="stack" onSubmit={onImportJson}>
+      {mode === 'import' ? (
+        <form className="stack" onSubmit={onImportSubmit}>
           <div className="panel">
-            <h2>Site BoD JSON</h2>
+            <h2>Upload or paste</h2>
             <p className="panel-meta">
-              Accepts a single <code>SiteBod</code>,{' '}
-              <code>{'{ siteBod, rackMatrix? }'}</code>,{' '}
-              <code>{'{ siteBods: [...] }'}</code>, a full workspace export, or
-              an array. Export any site from its edit page or the Sites list.
+              <strong>JSON</strong> — SiteBoD / store export (structured).{' '}
+              <strong>Markdown</strong> (.md / .markdown / .txt) and{' '}
+              <strong>Word</strong> (.docx) — best-effort field mapping from
+              headings/tables; full text always attached as the site artifact.
             </p>
             <div className="grid-2">
               <div className="field">
-                <label htmlFor="jsonFile">Upload .json file</label>
+                <label htmlFor="importFile">
+                  Upload .json / .md / .docx
+                </label>
                 <input
-                  id="jsonFile"
+                  id="importFile"
                   type="file"
-                  accept=".json,application/json"
-                  onChange={(e) => onJsonFile(e.target.files?.[0] ?? null)}
+                  accept=".json,.md,.markdown,.txt,.docx,application/json,text/markdown,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                  disabled={busy}
+                  onChange={(e) => onImportFile(e.target.files?.[0] ?? null)}
                 />
+                {sourceLabel ? (
+                  <span className="field-hint">
+                    Source: {sourceLabel}
+                    {sourceKind !== 'unknown' ? ` (${sourceKind})` : ''}
+                  </span>
+                ) : null}
               </div>
               <div className="field">
                 <label htmlFor="importMode">If a match already exists</label>
@@ -284,17 +466,20 @@ export function ImportSiteBod() {
                 </select>
               </div>
               <div className="field span-2">
-                <label htmlFor="jsonPaste">Or paste JSON</label>
+                <label htmlFor="pasteBox">Or paste JSON / Markdown</label>
                 <textarea
-                  id="jsonPaste"
+                  id="pasteBox"
                   className="mono-area"
                   rows={12}
-                  value={jsonText}
+                  value={pasteText}
                   onChange={(e) => {
-                    setJsonText(e.target.value);
+                    setPasteText(e.target.value);
                     setPreview(null);
+                    setSourceLabel(null);
                   }}
-                  placeholder='{ "siteBod": { "name": "YVR1 …", "siteCode": "YVR1", … } }'
+                  placeholder={
+                    '{ "siteBod": { … } }   or   # Foundation BoD — YVR1 …'
+                  }
                 />
               </div>
             </div>
@@ -302,7 +487,8 @@ export function ImportSiteBod() {
               <button
                 type="button"
                 className="btn"
-                onClick={() => runParse(jsonText)}
+                disabled={busy}
+                onClick={runParsePaste}
               >
                 Preview
               </button>
@@ -333,7 +519,7 @@ export function ImportSiteBod() {
           )}
 
           <div className="actions">
-            <button type="submit" className="btn btn-primary">
+            <button type="submit" className="btn btn-primary" disabled={busy}>
               {preview?.length
                 ? `Import ${preview.length} site BoD${preview.length === 1 ? '' : 's'}`
                 : 'Parse & import'}
@@ -517,16 +703,19 @@ export function ImportSiteBod() {
           <div className="panel">
             <h2>Existing BoD artifact</h2>
             <p className="panel-meta">
-              Attach markdown/text from an existing BoD, and/or link a LAN path
-              or URL. Stored locally with the site record.
+              Attach .md / .txt / .docx (or paste), and/or link a LAN path.
+              Stored locally with the site record.
             </p>
             <div className="grid-2">
               <div className="field">
-                <label htmlFor="artifactFile">Upload markdown / text</label>
+                <label htmlFor="artifactFile">
+                  Upload markdown / text / Word
+                </label>
                 <input
                   id="artifactFile"
                   type="file"
-                  accept=".md,.markdown,.txt,text/plain,text/markdown"
+                  accept=".md,.markdown,.txt,.docx,text/plain,text/markdown,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                  disabled={busy}
                   onChange={(e) =>
                     onArtifactFile(e.target.files?.[0] ?? null)
                   }
@@ -571,7 +760,7 @@ export function ImportSiteBod() {
           </div>
 
           <div className="actions">
-            <button type="submit" className="btn btn-primary">
+            <button type="submit" className="btn btn-primary" disabled={busy}>
               Add to Sites
             </button>
           </div>

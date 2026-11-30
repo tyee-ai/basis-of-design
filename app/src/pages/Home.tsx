@@ -39,7 +39,7 @@ export function Home() {
         </Link>
         <Link className="feature-link" to="/standards">
           <h2>Standards &amp; defaults</h2>
-          <p>Plane naming, SU baselines, coolant / CDU conventions</p>
+          <p>Plane naming, SU baselines, Data Center Cooling (incl. RDHX)</p>
         </Link>
         <Link className="feature-link" to="/rack-types">
           <h2>Rack types table</h2>

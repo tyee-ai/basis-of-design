@@ -246,36 +246,7 @@ export function parseSiteBodImportJson(
   return { items, warnings };
 }
 
-/** Lightweight markdown front-matter / identity scrape for register-from-file. */
-export function scrapeIdentityFromMarkdown(md: string): {
-  name?: string;
-  siteCode?: string;
-  location?: string;
-  gpuFamily?: string;
-} {
-  const out: {
-    name?: string;
-    siteCode?: string;
-    location?: string;
-    gpuFamily?: string;
-  } = {};
-  const title = md.match(/^#\s+(.+)$/m);
-  if (title) out.name = title[1].trim();
-
-  const kv = (label: string) => {
-    const re = new RegExp(
-      `(?:^|\\n)(?:\\*\\*)?${label}(?:\\*\\*)?\\s*[:|]\\s*(.+)$`,
-      'im',
-    );
-    const m = md.match(re);
-    return m?.[1]?.replace(/\*+/g, '').trim();
-  };
-
-  out.siteCode = kv('Site(?:\\s*/\\s*cluster)?\\s*code') || kv('Site code');
-  out.location = kv('Location');
-  out.gpuFamily = kv('GPU family');
-  return out;
-}
+export { scrapeIdentityFromMarkdown } from './siteBodDocument';
 
 export function downloadJson(filename: string, data: unknown): void {
   const blob = new Blob([JSON.stringify(data, null, 2)], {

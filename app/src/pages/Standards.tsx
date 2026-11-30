@@ -69,9 +69,9 @@ export function Standards() {
         <div>
           <h1>Standards &amp; defaults</h1>
           <p className="lede">
-            Project-wide plane naming, SU baselines by GPU family, and coolant /
-            CDU conventions. Seeded from project preferences and{' '}
-            <span className="mono">docs/bod-template</span>.
+            Project-wide plane naming, SU baselines by GPU family, and Data
+            Center Cooling (coolant / CDU + RDHX). Seeded from project
+            preferences and <span className="mono">docs/bod-template</span>.
           </p>
         </div>
       </div>
@@ -286,11 +286,13 @@ export function Standards() {
         </div>
 
         <div className="panel">
-          <h2>Coolant &amp; CDU conventions</h2>
+          <h2>Data Center Cooling</h2>
           <p className="panel-meta">
-            Locked: in-rack = Dell / Super Micro; end-of-row = Vertiv; RDHX
-            vendor = Motivair (current).
+            Modes: liquid, air, hybrid, RDHX. Locked CDU vendors: in-rack =
+            Dell / Super Micro; end-of-row = Vertiv.
           </p>
+
+          <h3 className="panel-subhead">Coolant &amp; CDU</h3>
           <div className="grid-3">
             <div className="field">
               <label htmlFor="cMode">Default cooling mode</label>
@@ -313,23 +315,6 @@ export function Standards() {
                   </option>
                 ))}
               </select>
-            </div>
-            <div className="field">
-              <label htmlFor="rdhxVendor">RDHX vendor</label>
-              <input
-                id="rdhxVendor"
-                value={form.cooling.rdhxVendor}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    cooling: {
-                      ...form.cooling,
-                      rdhxVendor: e.target.value,
-                    },
-                  })
-                }
-                placeholder="Motivair"
-              />
             </div>
             <div className="field">
               <label htmlFor="coolant">Coolant</label>
@@ -419,7 +404,13 @@ export function Standards() {
           </div>
 
           <div className="section-title">
-            <h3 style={{ fontFamily: 'var(--font-ui)', fontSize: '1rem', margin: 0 }}>
+            <h3
+              style={{
+                fontFamily: 'var(--font-ui)',
+                fontSize: '1rem',
+                margin: 0,
+              }}
+            >
               CDU vendors by topology
             </h3>
           </div>
@@ -487,6 +478,31 @@ export function Standards() {
                 ))}
               </tbody>
             </table>
+          </div>
+
+          <h3 className="panel-subhead">RDHX</h3>
+          <p className="panel-meta">
+            Rear-door heat exchanger mode is first-class alongside liquid / air /
+            hybrid. Current project vendor convention: Motivair.
+          </p>
+          <div className="grid-3">
+            <div className="field">
+              <label htmlFor="rdhxVendor">RDHX vendor</label>
+              <input
+                id="rdhxVendor"
+                value={form.cooling.rdhxVendor}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    cooling: {
+                      ...form.cooling,
+                      rdhxVendor: e.target.value,
+                    },
+                  })
+                }
+                placeholder="Motivair"
+              />
+            </div>
           </div>
         </div>
 
