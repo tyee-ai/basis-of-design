@@ -50,9 +50,9 @@ A BoD is typically a **foundation** document plus **modules**:
 The foundation BoD covers at least:
 
 - **Power budget** for the data center
-- **Cooling** — liquid, air, or hybrid (identify liquid-to-air %)
+- **Cooling** — liquid, air, hybrid, or **RDHX** (identify liquid-to-air % when hybrid; RDHX vendor = Motivair currently)
 - **Coolant** — e.g. PG25
-- **CDU** — in-rack, end-of-row, or perimeter
+- **CDU** — in-rack (Dell / Super Micro), end-of-row (Vertiv), or perimeter
 - **GPU family**
 - **Scalable Unit (SU) baselines** by rail — Rack Server / HGX and Rack Scale (NVL72); see template §1.1
 - **Rack type summary matrix** — hall-level roll-up by rack role (GPU, East-West, Front-end, Storage, CPU, Edge, Controller, Management); see template §3 / `RACK_TYPE_BoD.docx`

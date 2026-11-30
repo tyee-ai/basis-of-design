@@ -96,6 +96,11 @@ export function defaultStandards(): ProjectStandards {
       cduTopology: 'end-of-row',
       cduRedundancy: 'N+1',
       coolingMode: 'liquid',
+      cduVendors: [
+        { topology: 'in-rack', vendors: ['Dell', 'Super Micro'] },
+        { topology: 'end-of-row', vendors: ['Vertiv'] },
+      ],
+      rdhxVendor: 'Motivair',
     },
     rackRoles: RACK_ROLES.map((r) => r.label),
     workflowNote:

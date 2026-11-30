@@ -2,9 +2,15 @@
 
 export type GpuRail = 'Rack Server / HGX' | 'Rack Scale (NVL72)';
 
-export type CoolingMode = 'liquid' | 'air' | 'hybrid';
+export type CoolingMode = 'liquid' | 'air' | 'hybrid' | 'rdhx';
 
 export type CduTopology = 'in-rack' | 'end-of-row' | 'perimeter' | 'none (air-only)';
+
+/** Locked project vendors by CDU topology (standards / site fill). */
+export interface CduVendorConvention {
+  topology: CduTopology;
+  vendors: string[];
+}
 
 export type EwTechnology = 'InfiniBand' | 'Ethernet/RoCEv2' | 'Other';
 
@@ -49,6 +55,10 @@ export interface CoolingDefaults {
   cduTopology: CduTopology;
   cduRedundancy: string;
   coolingMode: CoolingMode;
+  /** Canonical vendors per topology: in-rack Dell/Super Micro; end-of-row Vertiv */
+  cduVendors: CduVendorConvention[];
+  /** Current RDHX vendor convention */
+  rdhxVendor: string;
 }
 
 export interface ProjectStandards {

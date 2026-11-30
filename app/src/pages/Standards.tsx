@@ -2,6 +2,11 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { useAppStore, useStoreActions } from '../hooks/useStore';
 import { Toast } from '../components/Toast';
+import {
+  CDU_TOPOLOGIES,
+  COOLING_MODES,
+  coolingModeLabel,
+} from '../data/cooling';
 import type {
   CduTopology,
   CoolingMode,
@@ -10,13 +15,6 @@ import type {
   SuBaseline,
 } from '../types/models';
 
-const COOLING: CoolingMode[] = ['liquid', 'air', 'hybrid'];
-const CDU: CduTopology[] = [
-  'in-rack',
-  'end-of-row',
-  'perimeter',
-  'none (air-only)',
-];
 const RAILS: GpuRail[] = ['Rack Server / HGX', 'Rack Scale (NVL72)'];
 
 export function Standards() {
@@ -289,6 +287,10 @@ export function Standards() {
 
         <div className="panel">
           <h2>Coolant &amp; CDU conventions</h2>
+          <p className="panel-meta">
+            Locked: in-rack = Dell / Super Micro; end-of-row = Vertiv; RDHX
+            vendor = Motivair (current).
+          </p>
           <div className="grid-3">
             <div className="field">
               <label htmlFor="cMode">Default cooling mode</label>
@@ -305,12 +307,29 @@ export function Standards() {
                   })
                 }
               >
-                {COOLING.map((c) => (
+                {COOLING_MODES.map((c) => (
                   <option key={c} value={c}>
-                    {c}
+                    {coolingModeLabel(c)}
                   </option>
                 ))}
               </select>
+            </div>
+            <div className="field">
+              <label htmlFor="rdhxVendor">RDHX vendor</label>
+              <input
+                id="rdhxVendor"
+                value={form.cooling.rdhxVendor}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    cooling: {
+                      ...form.cooling,
+                      rdhxVendor: e.target.value,
+                    },
+                  })
+                }
+                placeholder="Motivair"
+              />
             </div>
             <div className="field">
               <label htmlFor="coolant">Coolant</label>
@@ -326,7 +345,7 @@ export function Standards() {
               />
             </div>
             <div className="field">
-              <label htmlFor="cdu">CDU topology</label>
+              <label htmlFor="cdu">Default CDU topology</label>
               <select
                 id="cdu"
                 value={form.cooling.cduTopology}
@@ -340,7 +359,7 @@ export function Standards() {
                   })
                 }
               >
-                {CDU.map((c) => (
+                {CDU_TOPOLOGIES.map((c) => (
                   <option key={c} value={c}>
                     {c}
                   </option>
@@ -397,6 +416,77 @@ export function Standards() {
                 }
               />
             </div>
+          </div>
+
+          <div className="section-title">
+            <h3 style={{ fontFamily: 'var(--font-ui)', fontSize: '1rem', margin: 0 }}>
+              CDU vendors by topology
+            </h3>
+          </div>
+          <div className="table-wrap">
+            <table className="data">
+              <thead>
+                <tr>
+                  <th>Topology</th>
+                  <th>Vendors (comma-separated)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {form.cooling.cduVendors.map((row, i) => (
+                  <tr key={row.topology}>
+                    <td>
+                      <select
+                        value={row.topology}
+                        onChange={(e) => {
+                          const topology = e.target.value as CduTopology;
+                          setForm((f) => ({
+                            ...f,
+                            cooling: {
+                              ...f.cooling,
+                              cduVendors: f.cooling.cduVendors.map((r, j) =>
+                                j === i ? { ...r, topology } : r,
+                              ),
+                            },
+                          }));
+                        }}
+                      >
+                        {CDU_TOPOLOGIES.filter(
+                          (t) =>
+                            t === row.topology ||
+                            t === 'in-rack' ||
+                            t === 'end-of-row' ||
+                            t === 'perimeter',
+                        ).map((t) => (
+                          <option key={t} value={t}>
+                            {t}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                    <td>
+                      <input
+                        value={row.vendors.join(', ')}
+                        onChange={(e) => {
+                          const vendors = e.target.value
+                            .split(',')
+                            .map((s) => s.trim())
+                            .filter(Boolean);
+                          setForm((f) => ({
+                            ...f,
+                            cooling: {
+                              ...f.cooling,
+                              cduVendors: f.cooling.cduVendors.map((r, j) =>
+                                j === i ? { ...r, vendors } : r,
+                              ),
+                            },
+                          }));
+                        }}
+                      />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </div>
 

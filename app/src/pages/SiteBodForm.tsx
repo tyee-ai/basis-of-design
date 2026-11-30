@@ -4,6 +4,11 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { blankSiteBod } from '../data/seed';
 import { useAppStore, useStoreActions } from '../hooks/useStore';
 import { Toast } from '../components/Toast';
+import {
+  CDU_TOPOLOGIES,
+  COOLING_MODES,
+  coolingModeLabel,
+} from '../data/cooling';
 import type {
   BodStatus,
   CduTopology,
@@ -21,13 +26,6 @@ const STATUSES: BodStatus[] = [
   'Issued for construction',
 ];
 
-const COOLING: CoolingMode[] = ['liquid', 'air', 'hybrid'];
-const CDU: CduTopology[] = [
-  'in-rack',
-  'end-of-row',
-  'perimeter',
-  'none (air-only)',
-];
 const RAILS: GpuRail[] = ['Rack Server / HGX', 'Rack Scale (NVL72)'];
 
 function lookupSuHint(
@@ -519,6 +517,14 @@ export function SiteBodForm() {
 
         <div className="panel">
           <h2>Cooling defaults (this site)</h2>
+          <p className="panel-meta">
+            Modes include RDHX (vendor: {store.standards.cooling.rdhxVendor}).
+            CDU vendors —{' '}
+            {store.standards.cooling.cduVendors
+              .map((r) => `${r.topology}: ${r.vendors.join(' / ')}`)
+              .join('; ') || 'see Standards'}
+            .
+          </p>
           <div className="grid-3">
             <div className="field">
               <label htmlFor="cooling">Cooling mode</label>
@@ -529,9 +535,9 @@ export function SiteBodForm() {
                   set('coolingMode', e.target.value as CoolingMode)
                 }
               >
-                {COOLING.map((c) => (
+                {COOLING_MODES.map((c) => (
                   <option key={c} value={c}>
-                    {c}
+                    {coolingModeLabel(c)}
                   </option>
                 ))}
               </select>
@@ -553,7 +559,7 @@ export function SiteBodForm() {
                   set('cduTopology', e.target.value as CduTopology)
                 }
               >
-                {CDU.map((c) => (
+                {CDU_TOPOLOGIES.map((c) => (
                   <option key={c} value={c}>
                     {c}
                   </option>

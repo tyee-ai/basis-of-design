@@ -1,4 +1,4 @@
-import { createSeedStore, emptyRackMatrix } from '../data/seed';
+import { createSeedStore, defaultStandards, emptyRackMatrix } from '../data/seed';
 import type {
   AppStore,
   BodTemplate,
@@ -9,12 +9,28 @@ import type {
 
 const STORAGE_KEY = 'bod-app-store-v1';
 
+function migrateStandards(standards: ProjectStandards): ProjectStandards {
+  const seeded = defaultStandards().cooling;
+  return {
+    ...standards,
+    cooling: {
+      ...seeded,
+      ...standards.cooling,
+      cduVendors: standards.cooling.cduVendors?.length
+        ? standards.cooling.cduVendors
+        : seeded.cduVendors,
+      rdhxVendor: standards.cooling.rdhxVendor || seeded.rdhxVendor,
+    },
+  };
+}
+
 function loadRaw(): AppStore {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return createSeedStore();
     const parsed = JSON.parse(raw) as AppStore;
     if (parsed.version !== 1) return createSeedStore();
+    parsed.standards = migrateStandards(parsed.standards);
     return parsed;
   } catch {
     return createSeedStore();

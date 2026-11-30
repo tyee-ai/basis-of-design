@@ -2,7 +2,7 @@
 
 **Primary platform:** {{PRIMARY_PLATFORM}}  
 → *e.g. NVIDIA HGX B300 8-GPU (SXM / NVLink 5)*  
-**Cooling class:** {{CHOICE: liquid | air | hybrid}}  
+**Cooling class:** {{CHOICE: liquid | air | hybrid | RDHX}}  
 **East-West fabric (summary):** {{EW_SUMMARY}}  
 → *GPU-to-GPU; IB or Ethernet/RoCEv2 — detail in 01-network.md*  
 **Front-end (North-South) (summary):** {{FE_NS_SUMMARY}}  
@@ -51,7 +51,7 @@
 | Front-end (North-South) NICs | {{FE_NS_NICS}} → *Ethernet access; count × speed* |
 | Thermal band (per node) | {{NODE_THERMAL_KW}} kW → *plate / derated if known* |
 | Electrical band (per node) | {{NODE_EDP_KVA}} kVA → *size to EDP; no silent diversity* |
-| Cooling | {{CHOICE: liquid | air | hybrid}} — see §2.3 |
+| Cooling | {{CHOICE: liquid | air | hybrid | RDHX}} — see §2.3 |
 | Mechanical envelope | {{NODE_U_HEIGHT}} U · rack {{RACK_U}} U · depth {{RACK_DEPTH_MM}} mm · node mass {{NODE_MASS_KG}} kg |
 | GPU rail / form | {{CHOICE: Rack Server / HGX | Rack Scale (NVL72)}} → {{GPU_RAIL}} |
 | SU baseline (from §1.1) | {{SU_BASELINE}} → *nodes or racks + GPUs per SU for selected family* |
@@ -99,18 +99,22 @@ Design baselines by GPU family and rail. Use these as fill-in defaults when sizi
 
 ### 2.3 Cooling, coolant, and CDU
 
+**Project cooling conventions (locked):** modes include liquid, air, hybrid, and **RDHX**. Current RDHX vendor = **Motivair**. CDU topology vendors: **in-rack** → Dell or Super Micro; **end-of-row** → Vertiv. Name the selected OEM only in this site instance (not in blank template copies of other modules).
+
 | Item | This instance |
 | --- | --- |
-| Cooling mode | {{CHOICE: liquid | air | hybrid}} |
+| Cooling mode | {{CHOICE: liquid | air | hybrid | RDHX}} |
+| RDHX vendor (when RDHX) | {{RDHX_VENDOR}} → *canonical current: Motivair; else N/A* |
 | Liquid-to-air split (hybrid only) | {{LIQUID_TO_AIR_PCT}} % liquid / {{AIR_PCT}} % air → *required when hybrid; else N/A* |
 | Coolant | {{COOLANT}} → *e.g. PG25* |
 | Coolant inlet / return band | {{COOLANT_INLET_C}} °C inlet · return ≤ {{COOLANT_RETURN_MAX_C}} °C |
 | Filtration | {{FILTER_UM}} µm or N/A (air-only) |
 | CDU topology | {{CHOICE: in-rack | end-of-row | perimeter | none (air-only)}} |
+| CDU vendor (this instance) | {{CDU_VENDOR}} → *in-rack: Dell or Super Micro; end-of-row: Vertiv; else N/A* |
 | CDU redundancy | {{CDU_REDUNDANCY}} → *e.g. N+1* |
 | Planning liquid kW / rack | {{LIQUID_KW_PER_RACK}} kW or N/A |
 | Planning flow | {{FLOW_LPM}} L/min at design inlet or `[TBD]` → *confirm vs CDU curve* |
-| Air path (residual / air racks) | {{AIR_PATH_NOTES}} → *CRAC/CRAH, aisle strategy, inlet window* |
+| Air path (residual / air racks) | {{AIR_PATH_NOTES}} → *CRAC/CRAH, aisle strategy, inlet window; RDHX rear-door notes if used* |
 
 ### 2.4 Electrical / power budget (DC)
 
@@ -231,8 +235,9 @@ Shared with the operator for interface awareness. Module docs own detail.
 | Scale-up | {{SCALEUP_INTERCONNECT}} | | Domain stops at node (HGX) or NVL72 rack domain |
 | East-West fabric | {{EW_TECH}} | See 01-network.md | GPU-to-GPU; IB or Ethernet/RoCEv2 |
 | Front-end (North-South) | {{FE_NS_TECH}} | See 01-network.md | Ethernet access to nodes |
-| Cooling fluid | {{COOLANT}} | {{COOLANT_BAND_SUMMARY}} | DLC racks only if liquid/hybrid |
-| CDU | {{CDU_TOPOLOGY}} | {{CDU_REDUNDANCY}} | |
+| Cooling mode | {{CHOICE: liquid | air | hybrid | RDHX}} | {{COOLING_INSTANCE}} | RDHX vendor → Motivair (current) when RDHX |
+| Cooling fluid | {{COOLANT}} | {{COOLANT_BAND_SUMMARY}} | DLC / liquid path when liquid, hybrid, or RDHX as applicable |
+| CDU | {{CDU_TOPOLOGY}} / {{CDU_VENDOR}} | {{CDU_REDUNDANCY}} | in-rack: Dell / Super Micro; end-of-row: Vertiv |
 | Host CPUs | {{HOST_CPU_CLASS}} | Integrator BOM | |
 | Storage attach | {{STOR_ATT}} | See 02-storage.md | |
 | Management | {{MGMT_STACK}} | See 01-network.md | BMC / iDRAC / IPMI / iLO + device mgmt |

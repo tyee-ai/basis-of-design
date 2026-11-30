@@ -72,7 +72,9 @@ Defaults come from the canonical baselines below (and foundation §1.1). Do not 
 | Nodes / GPUs per rack | {{NODES_RACK_LIQUID}} / {{GPUS_RACK_LIQUID}} | {{NODES_RACK_AIR}} / {{GPUS_RACK_AIR}} |
 | Rack thermal planning | {{RACK_KW_LIQUID}} kW | {{RACK_KW_AIR}} kW |
 
-**Cooling mode for this build:** {{CHOICE: liquid | air | hybrid}}  
+**Cooling mode for this build:** {{CHOICE: liquid | air | hybrid | RDHX}}  
+→ *RDHX vendor (when RDHX): Motivair (current project convention); CDU vendors by topology — in-rack Dell / Super Micro, end-of-row Vertiv — must match foundation §2.3*  
+
 **Hybrid liquid-to-air %:** {{LIQUID_TO_AIR_PCT}} % liquid (or N/A) — must match foundation §2.3  
 **Coolant / CDU:** {{COOLANT}} / {{CDU_TOPOLOGY}} — must match foundation  
 

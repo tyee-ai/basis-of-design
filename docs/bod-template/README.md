@@ -7,7 +7,7 @@ Reusable fill-in-the-blank BoD for greenfield or upgrade projects. Copy this fol
 ## How to use
 
 1. Copy `docs/bod-template/` to a site folder (e.g. `docs/bod-{{SITE_CODE}}/`).
-2. Fill **input modules** that apply (GPU, CPU, Storage, network planes, Edge, Control Plane), then roll up into **00-foundation.md** — power, cooling, coolant, CDU, GPU family, SU baseline, and the **rack type summary matrix** (§3).
+2. Fill **input modules** that apply (GPU, CPU, Storage, network planes, Edge, Control Plane), then roll up into **00-foundation.md** — power, cooling (liquid / air / hybrid / **RDHX**), coolant, CDU (vendors by topology: in-rack Dell / Super Micro, end-of-row Vertiv; RDHX → Motivair), GPU family, SU baseline, and the **rack type summary matrix** (§3).
 3. Mark unused modules `Status: Not in scope` rather than deleting them.
 4. Keep open items in the foundation § Open items until the integrator quote lands.
 5. After Foundation is ready: **ARB** review, then distribute to **BoM**, **DCO**, **NViS**, and **Internal**.
