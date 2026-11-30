@@ -1,4 +1,5 @@
 import {
+  blankNetworkSwitchPlan,
   CANONICAL_MODULES,
   createSeedStore,
   defaultStandards,
@@ -7,24 +8,56 @@ import {
 import type {
   AppStore,
   BodTemplate,
+  NetworkSwitchPlan,
   ProjectStandards,
   RackTypeMatrix,
   SiteBod,
 } from '../types/models';
+import { RACK_ROLES } from '../types/models';
 
 const STORAGE_KEY = 'bod-app-store-v1';
 
+/** Legacy single-count plan → leaf/spine/super-spine counts. */
+function migrateSwitchPlan(raw: unknown): NetworkSwitchPlan {
+  const blank = blankNetworkSwitchPlan();
+  if (!raw || typeof raw !== 'object') return blank;
+  const r = raw as Record<string, unknown>;
+  const asCount = (v: unknown, fallback = 0): number =>
+    typeof v === 'number' && Number.isFinite(v) ? v : fallback;
+  const legacyCount = asCount(r.count, 0);
+  return {
+    leafCount: asCount(r.leafCount, legacyCount),
+    spineCount: asCount(r.spineCount, 0),
+    superSpineCount: asCount(r.superSpineCount, 0),
+    type: typeof r.type === 'string' ? r.type : blank.type,
+    notes: typeof r.notes === 'string' ? r.notes : blank.notes,
+  };
+}
+
 function migrateStandards(standards: ProjectStandards): ProjectStandards {
-  const seeded = defaultStandards().cooling;
+  const seeded = defaultStandards();
+  const coolingSeed = seeded.cooling;
+  const plane = standards.planeNaming ?? seeded.planeNaming;
+  const legacyFrontEnd =
+    plane.frontEnd === 'Front-end (North-South)' ||
+    plane.frontEnd === 'Front-end' ||
+    plane.frontEnd === 'Front End' ||
+    plane.frontEnd === 'Front-end (N-S)';
   return {
     ...standards,
+    planeNaming: {
+      ...seeded.planeNaming,
+      ...plane,
+      frontEnd: legacyFrontEnd ? seeded.planeNaming.frontEnd : plane.frontEnd,
+    },
+    rackRoles: RACK_ROLES.map((r) => r.label),
     cooling: {
-      ...seeded,
+      ...coolingSeed,
       ...standards.cooling,
       cduVendors: standards.cooling.cduVendors?.length
         ? standards.cooling.cduVendors
-        : seeded.cduVendors,
-      rdhxVendor: standards.cooling.rdhxVendor || seeded.rdhxVendor,
+        : coolingSeed.cduVendors,
+      rdhxVendor: standards.cooling.rdhxVendor || coolingSeed.rdhxVendor,
     },
   };
 }
@@ -45,6 +78,8 @@ function migrateTemplates(templates: BodTemplate[]): BodTemplate[] {
 function migrateSiteBods(siteBods: SiteBod[]): SiteBod[] {
   return siteBods.map((s) => ({
     ...s,
+    northSouth: migrateSwitchPlan(s.northSouth),
+    eastWest: migrateSwitchPlan(s.eastWest),
     artifactLink: s.artifactLink ?? '',
     artifactFileName: s.artifactFileName ?? '',
     artifactBody: s.artifactBody ?? '',

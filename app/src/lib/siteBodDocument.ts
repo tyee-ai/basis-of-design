@@ -239,8 +239,18 @@ function mappedCount(site: ParsedSiteImport['site'], base: ReturnType<typeof bla
   if (site.cduTopology && site.cduTopology !== base.cduTopology) n++;
   if (site.status && site.status !== base.status) n++;
   if (site.gpuRail && site.gpuRail !== base.gpuRail) n++;
-  if (site.northSouth.count) n++;
-  if (site.eastWest.count) n++;
+  if (
+    site.northSouth.leafCount ||
+    site.northSouth.spineCount ||
+    site.northSouth.superSpineCount
+  )
+    n++;
+  if (
+    site.eastWest.leafCount ||
+    site.eastWest.spineCount ||
+    site.eastWest.superSpineCount
+  )
+    n++;
   if (site.cpu.nodeCount) n++;
   if (site.storage.nodeCount || site.storage.capacityPb) n++;
   return n;
@@ -354,14 +364,22 @@ export function parseSiteBodFromDocument(
   const st = parseStatus(status);
   if (st) site.status = st;
 
-  // Best-effort switch counts from "8 × …" style notes
+  // Best-effort switch counts from "8 × …" style notes → leafCount
   const nsN = parseNumber(nsCount);
   if (nsN != null && /switch|leaf|count|×|x\b/i.test(nsCount || '')) {
-    site.northSouth = { ...site.northSouth, count: nsN, notes: nsCount || '' };
+    site.northSouth = {
+      ...site.northSouth,
+      leafCount: nsN,
+      notes: nsCount || '',
+    };
   }
   const ewN = parseNumber(ewCount);
   if (ewN != null && /switch|leaf|count|×|x\b|nic/i.test(ewCount || '')) {
-    site.eastWest = { ...site.eastWest, count: ewN, notes: ewCount || '' };
+    site.eastWest = {
+      ...site.eastWest,
+      leafCount: ewN,
+      notes: ewCount || '',
+    };
   }
 
   const attach = options.attachArtifact !== false;
