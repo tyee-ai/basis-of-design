@@ -154,13 +154,40 @@ p {
   gap: 0.15rem;
 }
 
-.nav-parent > a {
+.nav-parent-btn {
   flex: 1;
   min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 500;
+  font-size: 0.95rem;
+  text-align: left;
+  padding: 0.55rem 0.7rem;
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.nav-parent-btn:hover {
+  background: var(--accent-soft);
+}
+
+.nav-parent-btn.active {
+  background: var(--accent);
+  color: #fff;
+}
+
+.nav-parent-btn.active .nav-chevron {
+  color: #fff;
 }
 
 .nav-chevron {
-  flex: 0 0 1.5rem;
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: center;

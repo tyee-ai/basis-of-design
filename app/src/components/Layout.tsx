@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { BUILD_TIME, formatBuildTime } from '../lib/buildInfo';
 import { pingSession } from '../lib/reachability';
@@ -20,7 +20,13 @@ function ScrollToTop() {
 
 function NavGroup({ item }: { item: NavItem }) {
   const { pathname } = useLocation();
-  const open = pathMatchesGroup(pathname, item);
+  const routeActive = pathMatchesGroup(pathname, item);
+  const [expanded, setExpanded] = useState(routeActive);
+
+  // Active child (or parent path) keeps the section expanded.
+  useEffect(() => {
+    if (routeActive) setExpanded(true);
+  }, [routeActive, pathname]);
 
   if (!item.children?.length) {
     return (
@@ -34,22 +40,31 @@ function NavGroup({ item }: { item: NavItem }) {
     );
   }
 
+  const open = expanded;
+
   return (
     <div className={`nav-group${open ? ' open' : ''}`}>
       <div className="nav-parent">
-        <NavLink
-          to={item.to}
-          end={item.end}
-          className={() => (open ? 'active' : undefined)}
+        <button
+          type="button"
+          className={routeActive ? 'nav-parent-btn active' : 'nav-parent-btn'}
+          aria-expanded={open}
+          aria-controls={`nav-children-${item.to.replace(/\W+/g, '-')}`}
+          onClick={() => setExpanded((v) => !v)}
         >
           {item.label}
-        </NavLink>
-        <span className="nav-chevron" aria-hidden="true">
-          {open ? '▾' : '▸'}
-        </span>
+          <span className="nav-chevron" aria-hidden="true">
+            {open ? '▾' : '▸'}
+          </span>
+        </button>
       </div>
       {open && (
-        <div className="nav-children" role="group" aria-label={`${item.label} sections`}>
+        <div
+          id={`nav-children-${item.to.replace(/\W+/g, '-')}`}
+          className="nav-children"
+          role="group"
+          aria-label={`${item.label} sections`}
+        >
           {item.children.map((child) => (
             <NavLink
               key={child.to}
