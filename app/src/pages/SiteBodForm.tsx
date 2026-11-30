@@ -157,8 +157,9 @@ export function SiteBodForm() {
         <div>
           <h1>{existing ? 'Edit site BoD' : 'Create site BoD'}</h1>
           <p className="lede">
-            Project field model: location, power, GPU, SUs, N-S / E-W switches,
-            CPU, storage — then roll into foundation + modules.
+            Project field model: location, power, GPU, SUs, North-South /
+            East-West switch roles, CPU, storage — then roll into foundation +
+            modules.
           </p>
         </div>
         <div className="actions">
@@ -352,28 +353,87 @@ export function SiteBodForm() {
         <div className="panel">
           <h2>Network switches</h2>
           <p className="panel-meta">
-            Planes:{' '}
-            {store.standards.planeNaming.frontEnd} ·{' '}
-            {store.standards.planeNaming.eastWest}
+            Planes: North-South · East-West — Leaf / Spine / Super Spine counts
+            plus manufacturer and switch model per plane.
           </p>
-          <div className="grid-2">
+
+          <h3 className="panel-subhead">North-South</h3>
+          <div className="grid-3">
             <div className="field">
-              <label htmlFor="nsCount">Front-end (N-S) switch count</label>
+              <label htmlFor="nsLeaf">Leaf count</label>
               <input
-                id="nsCount"
+                id="nsLeaf"
                 type="number"
                 min={0}
-                value={form.northSouth.count}
+                value={form.northSouth.leafCount}
                 onChange={(e) =>
                   set('northSouth', {
                     ...form.northSouth,
-                    count: Number(e.target.value) || 0,
+                    leafCount: Number(e.target.value) || 0,
                   })
                 }
               />
             </div>
             <div className="field">
-              <label htmlFor="nsType">Front-end (N-S) switch type</label>
+              <label htmlFor="nsSpine">Spine count</label>
+              <input
+                id="nsSpine"
+                type="number"
+                min={0}
+                value={form.northSouth.spineCount}
+                onChange={(e) =>
+                  set('northSouth', {
+                    ...form.northSouth,
+                    spineCount: Number(e.target.value) || 0,
+                  })
+                }
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="nsSuperSpine">Super Spine count</label>
+              <input
+                id="nsSuperSpine"
+                type="number"
+                min={0}
+                value={form.northSouth.superSpineCount}
+                onChange={(e) =>
+                  set('northSouth', {
+                    ...form.northSouth,
+                    superSpineCount: Number(e.target.value) || 0,
+                  })
+                }
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="nsManufacturer">Manufacturer</label>
+              <input
+                id="nsManufacturer"
+                value={form.northSouth.manufacturer}
+                onChange={(e) =>
+                  set('northSouth', {
+                    ...form.northSouth,
+                    manufacturer: e.target.value,
+                  })
+                }
+                placeholder="OEM / vendor"
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="nsModel">Switch model</label>
+              <input
+                id="nsModel"
+                value={form.northSouth.model}
+                onChange={(e) =>
+                  set('northSouth', {
+                    ...form.northSouth,
+                    model: e.target.value,
+                  })
+                }
+                placeholder="Model / SKU"
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="nsType">Switch type</label>
               <input
                 id="nsType"
                 value={form.northSouth.type}
@@ -386,8 +446,8 @@ export function SiteBodForm() {
                 placeholder="Leaf / border SKU class (vendor-neutral)"
               />
             </div>
-            <div className="field span-2">
-              <label htmlFor="nsNotes">Front-end notes</label>
+            <div className="field span-3">
+              <label htmlFor="nsNotes">Notes</label>
               <input
                 id="nsNotes"
                 value={form.northSouth.notes}
@@ -399,23 +459,85 @@ export function SiteBodForm() {
                 }
               />
             </div>
+          </div>
+
+          <h3 className="panel-subhead">East-West</h3>
+          <div className="grid-3">
             <div className="field">
-              <label htmlFor="ewCount">East-West switch count</label>
+              <label htmlFor="ewLeaf">Leaf count</label>
               <input
-                id="ewCount"
+                id="ewLeaf"
                 type="number"
                 min={0}
-                value={form.eastWest.count}
+                value={form.eastWest.leafCount}
                 onChange={(e) =>
                   set('eastWest', {
                     ...form.eastWest,
-                    count: Number(e.target.value) || 0,
+                    leafCount: Number(e.target.value) || 0,
                   })
                 }
               />
             </div>
             <div className="field">
-              <label htmlFor="ewType">East-West switch type</label>
+              <label htmlFor="ewSpine">Spine count</label>
+              <input
+                id="ewSpine"
+                type="number"
+                min={0}
+                value={form.eastWest.spineCount}
+                onChange={(e) =>
+                  set('eastWest', {
+                    ...form.eastWest,
+                    spineCount: Number(e.target.value) || 0,
+                  })
+                }
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="ewSuperSpine">Super Spine count</label>
+              <input
+                id="ewSuperSpine"
+                type="number"
+                min={0}
+                value={form.eastWest.superSpineCount}
+                onChange={(e) =>
+                  set('eastWest', {
+                    ...form.eastWest,
+                    superSpineCount: Number(e.target.value) || 0,
+                  })
+                }
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="ewManufacturer">Manufacturer</label>
+              <input
+                id="ewManufacturer"
+                value={form.eastWest.manufacturer}
+                onChange={(e) =>
+                  set('eastWest', {
+                    ...form.eastWest,
+                    manufacturer: e.target.value,
+                  })
+                }
+                placeholder="OEM / vendor"
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="ewModel">Switch model</label>
+              <input
+                id="ewModel"
+                value={form.eastWest.model}
+                onChange={(e) =>
+                  set('eastWest', {
+                    ...form.eastWest,
+                    model: e.target.value,
+                  })
+                }
+                placeholder="Model / SKU"
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="ewType">Switch type</label>
               <input
                 id="ewType"
                 value={form.eastWest.type}
@@ -428,8 +550,8 @@ export function SiteBodForm() {
                 placeholder="IB or Ethernet/RoCEv2 leaf class"
               />
             </div>
-            <div className="field span-2">
-              <label htmlFor="ewNotes">East-West notes</label>
+            <div className="field span-3">
+              <label htmlFor="ewNotes">Notes</label>
               <input
                 id="ewNotes"
                 value={form.eastWest.notes}

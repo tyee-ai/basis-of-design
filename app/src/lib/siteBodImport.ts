@@ -66,8 +66,14 @@ function asNumber(v: unknown, fallback = 0): number {
 
 function asSwitchPlan(v: unknown, fallback: NetworkSwitchPlan): NetworkSwitchPlan {
   if (!isRecord(v)) return { ...fallback };
+  // Legacy exports used a single `count` — map into leafCount when role counts absent.
+  const legacyCount = asNumber(v.count, fallback.leafCount);
   return {
-    count: asNumber(v.count, fallback.count),
+    leafCount: asNumber(v.leafCount, legacyCount),
+    spineCount: asNumber(v.spineCount, fallback.spineCount),
+    superSpineCount: asNumber(v.superSpineCount, fallback.superSpineCount),
+    manufacturer: asString(v.manufacturer, fallback.manufacturer),
+    model: asString(v.model, fallback.model),
     type: asString(v.type, fallback.type),
     notes: asString(v.notes, fallback.notes),
   };

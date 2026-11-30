@@ -27,7 +27,8 @@ export function Home() {
         <Link className="feature-link" to="/sites/new">
           <h2>Create site BoD</h2>
           <p>
-            Location, power, GPU family, SUs, N-S / E-W switches, CPU, storage
+            Location, power, GPU family, SUs, North-South / East-West switches,
+            CPU, storage
           </p>
         </Link>
         <Link className="feature-link" to="/sites/import">

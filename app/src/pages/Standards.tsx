@@ -131,11 +131,13 @@ export function Standards() {
           <div className="panel">
             <h2>Network Plane Naming</h2>
             <p className="panel-meta">
-              Canonical labels used across every BoD. Keep these stable.
+              Canonical labels used across every BoD. Site UI uses{' '}
+              <strong>North-South</strong> (historically Front-end / N-S). Keep
+              East-West and Management stable.
             </p>
             <div className="grid-2">
               <div className="field">
-                <label htmlFor="fe">Front-end label</label>
+                <label htmlFor="fe">North-South label</label>
                 <input
                   id="fe"
                   value={form.planeNaming.frontEnd}
@@ -151,7 +153,7 @@ export function Standards() {
                 />
               </div>
               <div className="field">
-                <label htmlFor="feRole">Front-end role</label>
+                <label htmlFor="feRole">North-South role</label>
                 <input
                   id="feRole"
                   value={form.planeNaming.frontEndRole}

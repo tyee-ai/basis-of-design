@@ -1,6 +1,7 @@
 import type {
   AppStore,
   BodTemplate,
+  NetworkSwitchPlan,
   ProjectStandards,
   RackTypeMatrix,
   SiteBod,
@@ -17,7 +18,7 @@ export const CANONICAL_MODULES: BodTemplate['modules'] = [
   {
     id: 'network',
     name: 'Network',
-    description: 'Front-end (North-South), East-West, Management',
+    description: 'North-South, East-West, Management',
   },
   {
     id: 'storage',
@@ -54,11 +55,11 @@ export function defaultStandards(): ProjectStandards {
   return {
     id: 'standards-default',
     planeNaming: {
-      frontEnd: 'Front-end (North-South)',
+      frontEnd: 'North-South',
       eastWest: 'East-West',
       management: 'Management',
       frontEndRole:
-        'Ethernet access to GPU, compute, and storage nodes',
+        'Ethernet access to GPU, compute, and storage nodes (historically Front-end / N-S)',
       eastWestRole:
         'GPU-to-GPU; InfiniBand or Ethernet with RoCEv2',
       managementRole:
@@ -156,6 +157,18 @@ export function emptyRackMatrix(
   };
 }
 
+export function blankNetworkSwitchPlan(): NetworkSwitchPlan {
+  return {
+    leafCount: 0,
+    spineCount: 0,
+    superSpineCount: 0,
+    manufacturer: '',
+    model: '',
+    type: '',
+    notes: '',
+  };
+}
+
 export function blankSiteBod(templateId: string): Omit<SiteBod, 'id' | 'createdAt' | 'updatedAt'> {
   return {
     templateId,
@@ -166,8 +179,8 @@ export function blankSiteBod(templateId: string): Omit<SiteBod, 'id' | 'createdA
     gpuFamily: 'B300',
     gpuRail: 'Rack Server / HGX',
     suCount: 1,
-    northSouth: { count: 0, type: '', notes: '' },
-    eastWest: { count: 0, type: '', notes: '' },
+    northSouth: blankNetworkSwitchPlan(),
+    eastWest: blankNetworkSwitchPlan(),
     cpu: { nodeCount: 0, rackCount: 0, notes: '' },
     storage: { nodeCount: 0, capacityPb: 0, rackCount: 0, notes: '' },
     coolingMode: 'liquid',

@@ -90,8 +90,15 @@ export interface BodTemplate {
   seeded?: boolean;
 }
 
+/** Per-plane switch counts by fabric role (leaf / spine / super spine). */
 export interface NetworkSwitchPlan {
-  count: number;
+  leafCount: number;
+  spineCount: number;
+  superSpineCount: number;
+  /** OEM / vendor name for the plane’s switches. */
+  manufacturer: string;
+  /** Switch model / SKU designation. */
+  model: string;
   type: string;
   notes: string;
 }
@@ -163,7 +170,7 @@ export type RackRole =
 export const RACK_ROLES: { key: RackRole; label: string }[] = [
   { key: 'gpu', label: 'GPU' },
   { key: 'eastWest', label: 'East-West' },
-  { key: 'frontEnd', label: 'Front-end (N-S)' },
+  { key: 'frontEnd', label: 'North-South' },
   { key: 'storage', label: 'Storage' },
   { key: 'cpu', label: 'CPU' },
   { key: 'edge', label: 'Edge' },

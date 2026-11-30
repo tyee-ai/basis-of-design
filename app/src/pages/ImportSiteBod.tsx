@@ -715,7 +715,7 @@ export function ImportSiteBod() {
           <div className="panel">
             <h2>Design snapshot (optional)</h2>
             <p className="panel-meta">
-              Fill what you know now — Front-end (N-S) / East-West / Management
+              Fill what you know now — North-South / East-West / Management
               planes stay consistent with standards. You can edit fully after
               import.
             </p>
