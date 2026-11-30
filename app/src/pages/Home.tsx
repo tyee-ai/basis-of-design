@@ -33,8 +33,8 @@ export function Home() {
         <Link className="feature-link" to="/sites/import">
           <h2>Add existing site BoD</h2>
           <p>
-            Import SiteBoD JSON, or register identity + link/attach an existing
-            BoD artifact
+            Import Word (.docx kept as-is), SiteBoD JSON / Markdown, or register
+            identity + artifact
           </p>
         </Link>
         <Link className="feature-link" to="/standards">

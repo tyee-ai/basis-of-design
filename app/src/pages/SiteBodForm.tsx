@@ -9,6 +9,12 @@ import {
   COOLING_MODES,
   coolingModeLabel,
 } from '../data/cooling';
+import {
+  DOCX_MIME,
+  downloadBase64File,
+  hasSiteArtifact,
+  isDocxFileName,
+} from '../lib/artifactBinary';
 import { downloadJson } from '../lib/siteBodImport';
 import type {
   BodStatus,
@@ -85,6 +91,8 @@ export function SiteBodForm() {
             artifactLink: existing.artifactLink ?? '',
             artifactFileName: existing.artifactFileName ?? '',
             artifactBody: existing.artifactBody ?? '',
+            artifactBinaryBase64: existing.artifactBinaryBase64 ?? '',
+            artifactMimeType: existing.artifactMimeType ?? '',
           }
         : {
             ...blankSiteBod(defaultTemplate),
@@ -94,14 +102,13 @@ export function SiteBodForm() {
           },
   );
   const [toast, setToast] = useState<string | null>(null);
-  const [showArtifact, setShowArtifact] = useState(
-    () =>
-      Boolean(
-        existing?.artifactBody ||
-          existing?.artifactLink ||
-          existing?.artifactFileName,
-      ),
+  const [showArtifact, setShowArtifact] = useState(() =>
+    hasSiteArtifact(existing ?? {}),
   );
+  const hasBinaryDocx =
+    Boolean(form.artifactBinaryBase64) &&
+    (isDocxFileName(form.artifactFileName ?? '') ||
+      form.artifactMimeType === DOCX_MIME);
 
   const suHint = useMemo(
     () => lookupSuHint(store.standards, form.gpuFamily, form.gpuRail),
@@ -607,8 +614,8 @@ export function SiteBodForm() {
         <div className="panel">
           <h2>Existing BoD artifact</h2>
           <p className="panel-meta">
-            Optional link or attached markdown/text for a BoD that already
-            exists outside this form.{' '}
+            Optional link, Word (.docx kept as binary), or markdown/text for a
+            BoD that already exists outside this form.{' '}
             <button
               type="button"
               className="btn btn-ghost"
@@ -635,19 +642,63 @@ export function SiteBodForm() {
                   id="artifactFileName"
                   value={form.artifactFileName ?? ''}
                   onChange={(e) => set('artifactFileName', e.target.value)}
-                  placeholder="foundation-yvr1.md"
+                  placeholder="foundation-yvr1.docx"
                 />
               </div>
-              <div className="field span-2">
-                <label htmlFor="artifactBody">Artifact body (markdown / text)</label>
-                <textarea
-                  id="artifactBody"
-                  className="mono-area"
-                  rows={8}
-                  value={form.artifactBody ?? ''}
-                  onChange={(e) => set('artifactBody', e.target.value)}
-                />
-              </div>
+              {hasBinaryDocx ? (
+                <div className="field span-2">
+                  <p className="panel-meta" style={{ marginBottom: '0.5rem' }}>
+                    Original Word document stored as .docx (
+                    {Math.round(
+                      ((form.artifactBinaryBase64?.length ?? 0) * 3) / 4 / 1024,
+                    )}{' '}
+                    KB) — not converted to Markdown or JSON.
+                  </p>
+                  <div className="actions">
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      onClick={() =>
+                        downloadBase64File(
+                          form.artifactBinaryBase64!,
+                          form.artifactFileName ||
+                            `${form.siteCode || form.name || 'site'}.docx`,
+                          form.artifactMimeType || DOCX_MIME,
+                        )
+                      }
+                    >
+                      Download / open .docx
+                    </button>
+                    <button
+                      type="button"
+                      className="btn"
+                      onClick={() =>
+                        setForm((f) => ({
+                          ...f,
+                          artifactBinaryBase64: '',
+                          artifactMimeType: '',
+                          artifactFileName: '',
+                        }))
+                      }
+                    >
+                      Remove Word artifact
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="field span-2">
+                  <label htmlFor="artifactBody">
+                    Artifact body (markdown / text)
+                  </label>
+                  <textarea
+                    id="artifactBody"
+                    className="mono-area"
+                    rows={8}
+                    value={form.artifactBody ?? ''}
+                    onChange={(e) => set('artifactBody', e.target.value)}
+                  />
+                </div>
+              )}
             </div>
           )}
         </div>
