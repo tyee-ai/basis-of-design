@@ -32,8 +32,14 @@ server {
     proxy_set_header X-Forwarded-Proto $scheme;
   }
 
+  # SPA shell must never stick in the browser after a redeploy
+  location = /index.html {
+    add_header Cache-Control "no-store, no-cache, must-revalidate";
+  }
+
   # SPA: React Router client routes
   location / {
+    add_header Cache-Control "no-cache";
     try_files $uri $uri/ /index.html;
   }
 

@@ -107,9 +107,28 @@ docker compose up --build -d
 # optional: BOD_HTTPS_PORT=7443 BOD_HTTP_PORT=8080 docker compose up --build -d
 ```
 
-Open **`https://192.168.1.227:7443/`**. HTTP on host `:8080` redirects to HTTPS `:7443`. Details: [`certs/README.md`](certs/README.md), [`.env.example`](.env.example).
+Open **`https://192.168.1.227:7443/`**. HTTP on host `:8080` (or `BOD_HTTP_PORT`, e.g. `8088`) only **redirects** to HTTPS — use the **HTTPS** URL to judge the UI. Details: [`certs/README.md`](certs/README.md), [`.env.example`](.env.example).
 
 Sidebar footer shows the **build date**. **Reachability** (nav) lists browser sessions and source IPs for LAN debugging (`/api/reachability`).
+
+#### Force clean rebuild (after `git pull`)
+
+`docker compose up --build` often **reuses cached layers** and can leave an old container serving a pre-PR image. After pulling new UI (e.g. PR #4 import + Data Center Cooling), force a no-cache rebuild:
+
+```bash
+git fetch origin main && git checkout main && git pull --ff-only origin main
+git log -1 --oneline   # expect Merge pull request #4 … (or later)
+# confirm sources: ls app/src/pages/ImportSiteBod.tsx
+
+chmod +x scripts/docker-rebuild.sh
+./scripts/docker-rebuild.sh
+# equivalent:
+#   export BUILD_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+#   docker compose build --no-cache --pull
+#   docker compose up -d --force-recreate --remove-orphans
+```
+
+**Verify:** footer Build date ≈ `BUILD_TIME`; Reachability `buildTime` matches; **Standards → Data Center Cooling**; **Site BoDs → Add existing** (`/sites/import`). No service worker in this app — if hard reload still shows old UI, the container image is stale (use the sequence above).
 
 Equivalent without compose:
 
