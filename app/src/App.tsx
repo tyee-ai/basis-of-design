@@ -27,7 +27,11 @@ export default function App() {
           <Route path="sites/new" element={<SiteBodForm />} />
           <Route path="sites/import" element={<ImportSiteBod />} />
           <Route path="sites/:id" element={<SiteBodForm />} />
-          <Route path="standards" element={<Standards />} />
+          <Route
+            path="standards"
+            element={<Navigate to="/standards/network-plane-naming" replace />}
+          />
+          <Route path="standards/:section" element={<Standards />} />
           <Route path="rack-types" element={<RackTypes />} />
           <Route path="reachability" element={<Reachability />} />
           <Route path="*" element={<Navigate to="/" replace />} />

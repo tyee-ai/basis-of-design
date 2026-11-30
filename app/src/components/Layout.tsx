@@ -2,15 +2,13 @@ import { useEffect } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { BUILD_TIME, formatBuildTime } from '../lib/buildInfo';
 import { pingSession } from '../lib/reachability';
+import { NAV_ITEMS, type NavItem } from '../nav/config';
 
-const links = [
-  { to: '/', label: 'Overview', end: true },
-  { to: '/templates', label: 'Templates' },
-  { to: '/sites', label: 'Site BoDs' },
-  { to: '/standards', label: 'Standards' },
-  { to: '/rack-types', label: 'Rack types' },
-  { to: '/reachability', label: 'Reachability' },
-];
+function pathMatchesGroup(pathname: string, item: NavItem): boolean {
+  if (item.end) return pathname === item.to;
+  if (item.to === '/') return pathname === '/';
+  return pathname === item.to || pathname.startsWith(`${item.to}/`);
+}
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -18,6 +16,56 @@ function ScrollToTop() {
     window.scrollTo(0, 0);
   }, [pathname]);
   return null;
+}
+
+function NavGroup({ item }: { item: NavItem }) {
+  const { pathname } = useLocation();
+  const open = pathMatchesGroup(pathname, item);
+
+  if (!item.children?.length) {
+    return (
+      <NavLink
+        to={item.to}
+        end={item.end}
+        className={({ isActive }) => (isActive ? 'active' : undefined)}
+      >
+        {item.label}
+      </NavLink>
+    );
+  }
+
+  return (
+    <div className={`nav-group${open ? ' open' : ''}`}>
+      <div className="nav-parent">
+        <NavLink
+          to={item.to}
+          end={item.end}
+          className={() => (open ? 'active' : undefined)}
+        >
+          {item.label}
+        </NavLink>
+        <span className="nav-chevron" aria-hidden="true">
+          {open ? '▾' : '▸'}
+        </span>
+      </div>
+      {open && (
+        <div className="nav-children" role="group" aria-label={`${item.label} sections`}>
+          {item.children.map((child) => (
+            <NavLink
+              key={child.to}
+              to={child.to}
+              end={child.end}
+              className={({ isActive }) =>
+                isActive ? 'nav-child active' : 'nav-child'
+              }
+            >
+              {child.label}
+            </NavLink>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 }
 
 export function Layout() {
@@ -35,15 +83,8 @@ export function Layout() {
           <div className="brand-sub">Site &amp; cluster workspace</div>
         </div>
         <nav className="nav">
-          {links.map((l) => (
-            <NavLink
-              key={l.to}
-              to={l.to}
-              end={l.end}
-              className={({ isActive }) => (isActive ? 'active' : undefined)}
-            >
-              {l.label}
-            </NavLink>
+          {NAV_ITEMS.map((item) => (
+            <NavGroup key={item.to} item={item} />
           ))}
         </nav>
         <div className="sidebar-foot">
