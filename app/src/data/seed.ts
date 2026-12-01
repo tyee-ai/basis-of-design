@@ -66,8 +66,11 @@ export function blankPowerRack(rackType = ''): RackPowerStandard {
     rackType,
     voltage: '',
     amps: '',
+    whipLength: '',
     pdu: '',
+    pduConnectorType: '',
     powerShelf: '',
+    powerShelfConnectorType: '',
   };
 }
 
