@@ -46,7 +46,7 @@ const SECTION_COPY: Record<
   power: {
     title: 'Power',
     lede:
-      'Voltage, amps, PDU, and power shelf for each rack type. Spec fields start empty until this project fills them in.',
+      'Voltage, amps, whip length, PDU, PDU connector, power shelf, and power shelf connector for each rack type. Spec fields start empty until this project fills them in.',
   },
   workflow: {
     title: 'Workflow',
@@ -604,18 +604,22 @@ export function Standards() {
             </div>
             <p className="panel-meta">
               One row each for GPU, CPU, Storage, Edge, and Network. Voltage,
-              amps, PDU, and power shelf are placeholders until you fill them.
-              Save writes them with the other standards.
+              amps, whip length, PDU, PDU connector type, power shelf, and
+              power shelf connector type start empty until you fill them. Save
+              writes them with the other standards.
             </p>
             <div className="table-wrap">
-              <table className="data">
+              <table className="data power-standards">
                 <thead>
                   <tr>
                     <th>Rack Type</th>
                     <th>Voltage</th>
                     <th>Amps</th>
+                    <th>Whip length</th>
                     <th>PDU</th>
+                    <th>PDU connector type</th>
                     <th>Power Shelf</th>
+                    <th>Power shelf connector type</th>
                     <th />
                   </tr>
                 </thead>
@@ -654,6 +658,16 @@ export function Standards() {
                       </td>
                       <td>
                         <input
+                          aria-label={`${row.rackType || 'Rack'} whip length`}
+                          value={row.whipLength}
+                          placeholder="e.g. 15 ft"
+                          onChange={(e) =>
+                            updatePowerRack(i, { whipLength: e.target.value })
+                          }
+                        />
+                      </td>
+                      <td>
+                        <input
                           aria-label={`${row.rackType || 'Rack'} PDU`}
                           value={row.pdu}
                           placeholder="e.g. metered rack PDU"
@@ -664,11 +678,35 @@ export function Standards() {
                       </td>
                       <td>
                         <input
+                          aria-label={`${row.rackType || 'Rack'} PDU connector type`}
+                          value={row.pduConnectorType}
+                          placeholder="e.g. IEC 60309"
+                          onChange={(e) =>
+                            updatePowerRack(i, {
+                              pduConnectorType: e.target.value,
+                            })
+                          }
+                        />
+                      </td>
+                      <td>
+                        <input
                           aria-label={`${row.rackType || 'Rack'} power shelf`}
                           value={row.powerShelf}
                           placeholder="e.g. in-rack power shelf"
                           onChange={(e) =>
                             updatePowerRack(i, { powerShelf: e.target.value })
+                          }
+                        />
+                      </td>
+                      <td>
+                        <input
+                          aria-label={`${row.rackType || 'Rack'} power shelf connector type`}
+                          value={row.powerShelfConnectorType}
+                          placeholder="e.g. busbar"
+                          onChange={(e) =>
+                            updatePowerRack(i, {
+                              powerShelfConnectorType: e.target.value,
+                            })
                           }
                         />
                       </td>

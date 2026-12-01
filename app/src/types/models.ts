@@ -61,13 +61,19 @@ export interface CoolingDefaults {
   rdhxVendor: string;
 }
 
-/** Project power standard for one rack type (voltage, feed, PDU, shelf). */
+/** Project power standard for one rack type (feed, whip, PDU, shelf). */
 export interface RackPowerStandard {
   rackType: string;
   voltage: string;
   amps: string;
+  /** Whip length from the feed to the rack. Empty until the project fills it in. */
+  whipLength: string;
   pdu: string;
+  /** Connector on the PDU side of the whip. */
+  pduConnectorType: string;
   powerShelf: string;
+  /** Connector on the power shelf. */
+  powerShelfConnectorType: string;
 }
 
 export interface ProjectStandards {

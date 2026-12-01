@@ -42,7 +42,11 @@ function textField(value: unknown): string {
   return typeof value === 'string' ? value : '';
 }
 
-/** Missing power table (older stores) gets the five placeholder rows. A saved array is kept. */
+/**
+ * Missing power table (older stores) gets the five placeholder rows.
+ * A saved array is kept. Whip length and connector types added after the
+ * first Power section default to empty strings when those keys are absent.
+ */
 function migratePowerRacks(
   raw: unknown,
   seeded: RackPowerStandard[],
@@ -57,8 +61,11 @@ function migratePowerRacks(
       rackType: textField(row.rackType),
       voltage: textField(row.voltage),
       amps: textField(row.amps),
+      whipLength: textField(row.whipLength),
       pdu: textField(row.pdu),
+      pduConnectorType: textField(row.pduConnectorType),
       powerShelf: textField(row.powerShelf),
+      powerShelfConnectorType: textField(row.powerShelfConnectorType),
     };
   });
 }

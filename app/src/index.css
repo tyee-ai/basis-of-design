@@ -514,6 +514,30 @@ table.data td.row-label {
   z-index: 1;
 }
 
+/* Power standards has eight spec columns; keep placeholders readable and scroll. */
+table.data.power-standards {
+  width: max-content;
+  min-width: 100%;
+}
+
+table.data.power-standards input {
+  min-width: 12.5rem;
+}
+
+table.data.power-standards td:nth-child(1) input {
+  min-width: 7.25rem;
+}
+
+table.data.power-standards td:nth-child(3) input,
+table.data.power-standards td:nth-child(4) input {
+  min-width: 8rem;
+}
+
+table.data.power-standards td:nth-child(5) input,
+table.data.power-standards td:nth-child(7) input {
+  min-width: 14.5rem;
+}
+
 .badge {
   display: inline-flex;
   align-items: center;
