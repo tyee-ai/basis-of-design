@@ -34,6 +34,11 @@ export const STANDARDS_SECTIONS = [
     label: 'Data Center Cooling',
   },
   {
+    id: 'power',
+    to: '/standards/power',
+    label: 'Power',
+  },
+  {
     id: 'workflow',
     to: '/standards/workflow',
     label: 'Workflow',

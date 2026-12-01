@@ -10,6 +10,7 @@ import type {
   BodTemplate,
   NetworkSwitchPlan,
   ProjectStandards,
+  RackPowerStandard,
   RackTypeMatrix,
   SiteBod,
 } from '../types/models';
@@ -37,6 +38,31 @@ function migrateSwitchPlan(raw: unknown): NetworkSwitchPlan {
   };
 }
 
+function textField(value: unknown): string {
+  return typeof value === 'string' ? value : '';
+}
+
+/** Missing power table (older stores) gets the five placeholder rows. A saved array is kept. */
+function migratePowerRacks(
+  raw: unknown,
+  seeded: RackPowerStandard[],
+): RackPowerStandard[] {
+  if (!Array.isArray(raw)) return seeded.map((row) => ({ ...row }));
+  return raw.map((item) => {
+    const row =
+      item && typeof item === 'object'
+        ? (item as Record<string, unknown>)
+        : {};
+    return {
+      rackType: textField(row.rackType),
+      voltage: textField(row.voltage),
+      amps: textField(row.amps),
+      pdu: textField(row.pdu),
+      powerShelf: textField(row.powerShelf),
+    };
+  });
+}
+
 function migrateStandards(standards: ProjectStandards): ProjectStandards {
   const seeded = defaultStandards();
   const coolingSeed = seeded.cooling;
@@ -62,6 +88,7 @@ function migrateStandards(standards: ProjectStandards): ProjectStandards {
         : coolingSeed.cduVendors,
       rdhxVendor: standards.cooling.rdhxVendor || coolingSeed.rdhxVendor,
     },
+    powerRacks: migratePowerRacks(standards.powerRacks, seeded.powerRacks),
   };
 }
 

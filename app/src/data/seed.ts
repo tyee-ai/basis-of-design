@@ -3,6 +3,7 @@ import type {
   BodTemplate,
   NetworkSwitchPlan,
   ProjectStandards,
+  RackPowerStandard,
   RackTypeMatrix,
   SiteBod,
 } from '../types/models';
@@ -49,6 +50,30 @@ export const CANONICAL_MODULES: BodTemplate['modules'] = [
     stub: true,
   },
 ];
+
+/** Canonical rack types for the Power standards table. */
+export const POWER_RACK_TYPES = [
+  'GPU',
+  'CPU',
+  'Storage',
+  'Edge',
+  'Network',
+] as const;
+
+/** Blank spec fields — rack type is set so each row is identifiable. */
+export function blankPowerRack(rackType = ''): RackPowerStandard {
+  return {
+    rackType,
+    voltage: '',
+    amps: '',
+    pdu: '',
+    powerShelf: '',
+  };
+}
+
+export function defaultPowerRacks(): RackPowerStandard[] {
+  return POWER_RACK_TYPES.map((rackType) => blankPowerRack(rackType));
+}
 
 export function defaultStandards(): ProjectStandards {
   const now = new Date().toISOString();
@@ -104,6 +129,7 @@ export function defaultStandards(): ProjectStandards {
       ],
       rdhxVendor: 'Motivair',
     },
+    powerRacks: defaultPowerRacks(),
     rackRoles: RACK_ROLES.map((r) => r.label),
     workflowNote:
       'Input modules → Foundation BoD → ARB → distribute to BoM, DCO, NViS, Internal',
