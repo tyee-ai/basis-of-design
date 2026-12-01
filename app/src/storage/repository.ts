@@ -8,6 +8,7 @@ import {
 import type {
   AppStore,
   BodTemplate,
+  FeedSide,
   NetworkSwitchPlan,
   ProjectStandards,
   RackPowerStandard,
@@ -40,6 +41,14 @@ function migrateSwitchPlan(raw: unknown): NetworkSwitchPlan {
 
 function textField(value: unknown): string {
   return typeof value === 'string' ? value : '';
+}
+
+/** Top / bottom, or blank when an older store has no side yet. */
+function feedSideField(value: unknown): FeedSide {
+  if (typeof value !== 'string') return '';
+  const side = value.trim().toLowerCase();
+  if (side === 'top' || side === 'bottom') return side;
+  return '';
 }
 
 /**
@@ -94,6 +103,14 @@ function migrateStandards(standards: ProjectStandards): ProjectStandards {
         ? standards.cooling.cduVendors
         : coolingSeed.cduVendors,
       rdhxVendor: standards.cooling.rdhxVendor || coolingSeed.rdhxVendor,
+      // Older stores omit hose / feed fields. Blank them; do not replace vendors.
+      cduConnectorValveType: textField(standards.cooling.cduConnectorValveType),
+      cduHoseLength: textField(standards.cooling.cduHoseLength),
+      cduHoseDiameter: textField(standards.cooling.cduHoseDiameter),
+      cduConnection: feedSideField(standards.cooling.cduConnection),
+      rdhxConnectorType: textField(standards.cooling.rdhxConnectorType),
+      rdhxLiquidFeed: feedSideField(standards.cooling.rdhxLiquidFeed),
+      rdhxPowerFeed: feedSideField(standards.cooling.rdhxPowerFeed),
     },
     powerRacks: migratePowerRacks(standards.powerRacks, seeded.powerRacks),
   };

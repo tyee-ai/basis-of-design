@@ -6,6 +6,7 @@ import { Toast } from '../components/Toast';
 import {
   CDU_TOPOLOGIES,
   COOLING_MODES,
+  FEED_SIDES,
   coolingModeLabel,
 } from '../data/cooling';
 import { blankPowerRack } from '../data/seed';
@@ -17,6 +18,7 @@ import {
 import type {
   CduTopology,
   CoolingMode,
+  FeedSide,
   GpuRail,
   ProjectStandards,
   RackPowerStandard,
@@ -24,6 +26,30 @@ import type {
 } from '../types/models';
 
 const RAILS: GpuRail[] = ['Rack Server / HGX', 'Rack Scale (NVL72)'];
+
+function FeedSelect({
+  id,
+  value,
+  onChange,
+}: {
+  id: string;
+  value: FeedSide;
+  onChange: (value: FeedSide) => void;
+}) {
+  return (
+    <select
+      id={id}
+      value={value}
+      onChange={(e) => onChange(e.target.value as FeedSide)}
+    >
+      {FEED_SIDES.map((side) => (
+        <option key={side.value || 'unset'} value={side.value}>
+          {side.label}
+        </option>
+      ))}
+    </select>
+  );
+}
 
 const SECTION_COPY: Record<
   StandardsSectionId,
@@ -41,7 +67,7 @@ const SECTION_COPY: Record<
   'data-center-cooling': {
     title: 'Data Center Cooling',
     lede:
-      'Modes: liquid, air, hybrid, RDHX. Locked CDU vendors: in-rack = Dell / Super Micro; end-of-row = Vertiv.',
+      'Modes: liquid, air, hybrid, RDHX. CDU adds connector/valve, hose length, hose diameter, and top or bottom connection. RDHX adds connector type and top or bottom liquid and power feeds. Locked vendors: in-rack = Dell / Super Micro; end-of-row = Vertiv; RDHX = Motivair.',
   },
   power: {
     title: 'Power',
@@ -375,8 +401,10 @@ export function Standards() {
           <div className="panel">
             <h2>Data Center Cooling</h2>
             <p className="panel-meta">
-              Modes: liquid, air, hybrid, RDHX. Locked CDU vendors: in-rack =
-              Dell / Super Micro; end-of-row = Vertiv.
+              Modes: liquid, air, hybrid, RDHX. Locked vendors stay: in-rack =
+              Dell / Super Micro; end-of-row = Vertiv; RDHX = Motivair.
+              Connection and hose fields start empty until this project fills
+              them. Save writes them with the other standards.
             </p>
 
             <h3 className="panel-subhead">Coolant &amp; CDU</h3>
@@ -490,6 +518,79 @@ export function Standards() {
               </div>
             </div>
 
+            <h3 className="panel-subhead">CDU connection</h3>
+            <p className="panel-meta">
+              Connector or valve type, hose length, hose diameter, and whether
+              the CDU connection is on the top or the bottom. Put the unit in
+              the length and diameter (for example 2 m, 1 in).
+            </p>
+            <div className="grid-3">
+              <div className="field">
+                <label htmlFor="cduConnector">Connector / valve type</label>
+                <input
+                  id="cduConnector"
+                  value={form.cooling.cduConnectorValveType}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      cooling: {
+                        ...form.cooling,
+                        cduConnectorValveType: e.target.value,
+                      },
+                    })
+                  }
+                  placeholder="e.g. UQD, FD83"
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="cduHoseLength">Hose length</label>
+                <input
+                  id="cduHoseLength"
+                  value={form.cooling.cduHoseLength}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      cooling: {
+                        ...form.cooling,
+                        cduHoseLength: e.target.value,
+                      },
+                    })
+                  }
+                  placeholder="e.g. 2 m"
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="cduHoseDiameter">Hose diameter</label>
+                <input
+                  id="cduHoseDiameter"
+                  value={form.cooling.cduHoseDiameter}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      cooling: {
+                        ...form.cooling,
+                        cduHoseDiameter: e.target.value,
+                      },
+                    })
+                  }
+                  placeholder="e.g. 1 in"
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="cduConnection">Connection</label>
+                <FeedSelect
+                  id="cduConnection"
+                  value={form.cooling.cduConnection}
+                  onChange={(cduConnection) =>
+                    setForm({
+                      ...form,
+                      cooling: { ...form.cooling, cduConnection },
+                    })
+                  }
+                />
+              </div>
+            </div>
+
             <div className="section-title">
               <h3
                 style={{
@@ -571,6 +672,7 @@ export function Standards() {
             <p className="panel-meta">
               Rear-door heat exchanger mode is first-class alongside liquid /
               air / hybrid. Current project vendor convention: Motivair.
+              Liquid feed and power feed are each top or bottom.
             </p>
             <div className="grid-3">
               <div className="field">
@@ -588,6 +690,49 @@ export function Standards() {
                     })
                   }
                   placeholder="Motivair"
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="rdhxConnector">Connector type</label>
+                <input
+                  id="rdhxConnector"
+                  value={form.cooling.rdhxConnectorType}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      cooling: {
+                        ...form.cooling,
+                        rdhxConnectorType: e.target.value,
+                      },
+                    })
+                  }
+                  placeholder="e.g. UQD"
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="rdhxLiquidFeed">Liquid feed</label>
+                <FeedSelect
+                  id="rdhxLiquidFeed"
+                  value={form.cooling.rdhxLiquidFeed}
+                  onChange={(rdhxLiquidFeed) =>
+                    setForm({
+                      ...form,
+                      cooling: { ...form.cooling, rdhxLiquidFeed },
+                    })
+                  }
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="rdhxPowerFeed">Power feed</label>
+                <FeedSelect
+                  id="rdhxPowerFeed"
+                  value={form.cooling.rdhxPowerFeed}
+                  onChange={(rdhxPowerFeed) =>
+                    setForm({
+                      ...form,
+                      cooling: { ...form.cooling, rdhxPowerFeed },
+                    })
+                  }
                 />
               </div>
             </div>
