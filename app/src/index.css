@@ -514,28 +514,78 @@ table.data td.row-label {
   z-index: 1;
 }
 
-/* Power standards has eight spec columns; keep placeholders readable and scroll. */
-table.data.power-standards {
-  width: max-content;
-  min-width: 100%;
+/* Power standards: eight fields per rack, wrapped so a desktop width
+   shows every field without a horizontal scrollbar. */
+.power-standards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  min-width: 0;
 }
 
-table.data.power-standards input {
-  min-width: 12.5rem;
+.power-rack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.75rem 1rem;
+  align-items: start;
+  min-width: 0;
 }
 
-table.data.power-standards td:nth-child(1) input {
-  min-width: 7.25rem;
+.power-rack + .power-rack {
+  border-top: 1px solid var(--line);
+  padding-top: 0.9rem;
 }
 
-table.data.power-standards td:nth-child(3) input,
-table.data.power-standards td:nth-child(4) input {
-  min-width: 8rem;
+.power-rack-fields {
+  display: grid;
+  /* Wide enough for the PDU and power-shelf placeholders; the last
+     column can be narrower because its placeholder is short. */
+  grid-template-columns:
+    minmax(13rem, 1.05fr)
+    minmax(11.5rem, 1fr)
+    minmax(13.25rem, 1.1fr)
+    minmax(9.5rem, 1.2fr);
+  gap: 0.7rem 0.85rem;
+  min-width: 0;
 }
 
-table.data.power-standards td:nth-child(5) input,
-table.data.power-standards td:nth-child(7) input {
-  min-width: 14.5rem;
+.power-rack-fields .field {
+  min-width: 0;
+  height: 100%;
+}
+
+.power-rack-fields .field label {
+  line-height: 1.25;
+}
+
+.power-rack-fields .field input {
+  width: 100%;
+  min-width: 0;
+  margin-top: auto;
+}
+
+.power-rack > .btn {
+  margin-top: 1.45rem;
+}
+
+@media (max-width: 1279px) {
+  .power-rack-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .power-rack {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .power-rack > .btn {
+    margin-top: 0;
+    justify-self: start;
+  }
 }
 
 .badge {

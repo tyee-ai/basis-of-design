@@ -27,6 +27,63 @@ import type {
 
 const RAILS: GpuRail[] = ['Rack Server / HGX', 'Rack Scale (NVL72)'];
 
+/** Spec columns for one power-standards rack, in display order. */
+const POWER_RACK_FIELDS: {
+  key: keyof RackPowerStandard;
+  label: string;
+  placeholder: string;
+  aria: (row: RackPowerStandard, index: number) => string;
+}[] = [
+  {
+    key: 'rackType',
+    label: 'Rack Type',
+    placeholder: 'Rack type',
+    aria: (_row, index) => `Rack type ${index + 1}`,
+  },
+  {
+    key: 'voltage',
+    label: 'Voltage',
+    placeholder: 'e.g. 415 V, 3-phase',
+    aria: (row) => `${row.rackType || 'Rack'} voltage`,
+  },
+  {
+    key: 'amps',
+    label: 'Amps',
+    placeholder: 'e.g. 60 A',
+    aria: (row) => `${row.rackType || 'Rack'} amps`,
+  },
+  {
+    key: 'whipLength',
+    label: 'Whip length',
+    placeholder: 'e.g. 15 ft',
+    aria: (row) => `${row.rackType || 'Rack'} whip length`,
+  },
+  {
+    key: 'pdu',
+    label: 'PDU',
+    placeholder: 'e.g. metered rack PDU',
+    aria: (row) => `${row.rackType || 'Rack'} PDU`,
+  },
+  {
+    key: 'pduConnectorType',
+    label: 'PDU connector type',
+    placeholder: 'e.g. IEC 60309',
+    aria: (row) => `${row.rackType || 'Rack'} PDU connector type`,
+  },
+  {
+    key: 'powerShelf',
+    label: 'Power Shelf',
+    placeholder: 'e.g. in-rack power shelf',
+    aria: (row) => `${row.rackType || 'Rack'} power shelf`,
+  },
+  {
+    key: 'powerShelfConnectorType',
+    label: 'Power shelf connector type',
+    placeholder: 'e.g. busbar',
+    aria: (row) => `${row.rackType || 'Rack'} power shelf connector type`,
+  },
+];
+
 function FeedSelect({
   id,
   value,
@@ -753,122 +810,40 @@ export function Standards() {
               power shelf connector type start empty until you fill them. Save
               writes them with the other standards.
             </p>
-            <div className="table-wrap">
-              <table className="data power-standards">
-                <thead>
-                  <tr>
-                    <th>Rack Type</th>
-                    <th>Voltage</th>
-                    <th>Amps</th>
-                    <th>Whip length</th>
-                    <th>PDU</th>
-                    <th>PDU connector type</th>
-                    <th>Power Shelf</th>
-                    <th>Power shelf connector type</th>
-                    <th />
-                  </tr>
-                </thead>
-                <tbody>
-                  {form.powerRacks.map((row, i) => (
-                    <tr key={i}>
-                      <td>
-                        <input
-                          aria-label={`Rack type ${i + 1}`}
-                          value={row.rackType}
-                          placeholder="Rack type"
-                          onChange={(e) =>
-                            updatePowerRack(i, { rackType: e.target.value })
-                          }
-                        />
-                      </td>
-                      <td>
-                        <input
-                          aria-label={`${row.rackType || 'Rack'} voltage`}
-                          value={row.voltage}
-                          placeholder="e.g. 415 V, 3-phase"
-                          onChange={(e) =>
-                            updatePowerRack(i, { voltage: e.target.value })
-                          }
-                        />
-                      </td>
-                      <td>
-                        <input
-                          aria-label={`${row.rackType || 'Rack'} amps`}
-                          value={row.amps}
-                          placeholder="e.g. 60 A"
-                          onChange={(e) =>
-                            updatePowerRack(i, { amps: e.target.value })
-                          }
-                        />
-                      </td>
-                      <td>
-                        <input
-                          aria-label={`${row.rackType || 'Rack'} whip length`}
-                          value={row.whipLength}
-                          placeholder="e.g. 15 ft"
-                          onChange={(e) =>
-                            updatePowerRack(i, { whipLength: e.target.value })
-                          }
-                        />
-                      </td>
-                      <td>
-                        <input
-                          aria-label={`${row.rackType || 'Rack'} PDU`}
-                          value={row.pdu}
-                          placeholder="e.g. metered rack PDU"
-                          onChange={(e) =>
-                            updatePowerRack(i, { pdu: e.target.value })
-                          }
-                        />
-                      </td>
-                      <td>
-                        <input
-                          aria-label={`${row.rackType || 'Rack'} PDU connector type`}
-                          value={row.pduConnectorType}
-                          placeholder="e.g. IEC 60309"
-                          onChange={(e) =>
-                            updatePowerRack(i, {
-                              pduConnectorType: e.target.value,
-                            })
-                          }
-                        />
-                      </td>
-                      <td>
-                        <input
-                          aria-label={`${row.rackType || 'Rack'} power shelf`}
-                          value={row.powerShelf}
-                          placeholder="e.g. in-rack power shelf"
-                          onChange={(e) =>
-                            updatePowerRack(i, { powerShelf: e.target.value })
-                          }
-                        />
-                      </td>
-                      <td>
-                        <input
-                          aria-label={`${row.rackType || 'Rack'} power shelf connector type`}
-                          value={row.powerShelfConnectorType}
-                          placeholder="e.g. busbar"
-                          onChange={(e) =>
-                            updatePowerRack(i, {
-                              powerShelfConnectorType: e.target.value,
-                            })
-                          }
-                        />
-                      </td>
-                      <td>
-                        <button
-                          type="button"
-                          className="btn btn-ghost btn-danger"
-                          onClick={() => removePowerRack(i)}
-                        >
-                          Remove
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <ul className="power-standards">
+              {form.powerRacks.map((row, i) => (
+                <li key={i} className="power-rack">
+                  <div className="power-rack-fields">
+                    {POWER_RACK_FIELDS.map((field) => {
+                      const id = `power-${i}-${field.key}`;
+                      return (
+                        <div className="field" key={field.key}>
+                          <label htmlFor={id}>{field.label}</label>
+                          <input
+                            id={id}
+                            aria-label={field.aria(row, i)}
+                            value={row[field.key]}
+                            placeholder={field.placeholder}
+                            onChange={(e) =>
+                              updatePowerRack(i, {
+                                [field.key]: e.target.value,
+                              })
+                            }
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-danger"
+                    onClick={() => removePowerRack(i)}
+                  >
+                    Remove
+                  </button>
+                </li>
+              ))}
+            </ul>
           </div>
         )}
 
