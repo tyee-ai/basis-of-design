@@ -49,7 +49,7 @@ Data lives in `localStorage` key `bod-app-store-v1` via `src/storage/repository.
 | Templates | `/templates` | Seeded canonical set + add custom; open modules (CPU Node 2.0 at `/templates/tmpl-canonical/modules/cpu-nodes`) |
 | Create / edit site BoD | `/sites/new`, `/sites/:id` | Location, power, GPU, SUs, N-S/E-W, CPU, storage; export JSON from edit |
 | Add existing site BoD | `/sites/import` | Word (.docx) stored as original binary artifact (download as .docx; name/code from filename); JSON / Markdown import; or register identity + artifact |
-| Standards & defaults | `/standards` → section pages | Network Plane Naming, SU Baseline by GPU Family, Data Center Cooling, Workflow |
+| Standards & defaults | `/standards` → section pages | Network Plane Naming, SU Baseline by GPU Family, Data Center Cooling, Power, Workflow |
 | Rack types matrix | `/rack-types?site=` | Foundation §3 columns by rack role |
 
 Out of scope: auth, multi-user sync, ARB automation.

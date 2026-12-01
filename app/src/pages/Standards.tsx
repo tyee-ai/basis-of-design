@@ -8,6 +8,7 @@ import {
   COOLING_MODES,
   coolingModeLabel,
 } from '../data/cooling';
+import { blankPowerRack } from '../data/seed';
 import {
   STANDARDS_SECTIONS,
   isStandardsSectionId,
@@ -18,6 +19,7 @@ import type {
   CoolingMode,
   GpuRail,
   ProjectStandards,
+  RackPowerStandard,
   SuBaseline,
 } from '../types/models';
 
@@ -40,6 +42,11 @@ const SECTION_COPY: Record<
     title: 'Data Center Cooling',
     lede:
       'Modes: liquid, air, hybrid, RDHX. Locked CDU vendors: in-rack = Dell / Super Micro; end-of-row = Vertiv.',
+  },
+  power: {
+    title: 'Power',
+    lede:
+      'Voltage, amps, PDU, and power shelf for each rack type. Spec fields start empty until this project fills them in.',
   },
   workflow: {
     title: 'Workflow',
@@ -97,6 +104,29 @@ export function Standards() {
     setForm((f) => ({
       ...f,
       suBaselines: f.suBaselines.filter((_, i) => i !== index),
+    }));
+  }
+
+  function updatePowerRack(index: number, patch: Partial<RackPowerStandard>) {
+    setForm((f) => ({
+      ...f,
+      powerRacks: f.powerRacks.map((row, i) =>
+        i === index ? { ...row, ...patch } : row,
+      ),
+    }));
+  }
+
+  function addPowerRack() {
+    setForm((f) => ({
+      ...f,
+      powerRacks: [...f.powerRacks, blankPowerRack()],
+    }));
+  }
+
+  function removePowerRack(index: number) {
+    setForm((f) => ({
+      ...f,
+      powerRacks: f.powerRacks.filter((_, i) => i !== index),
     }));
   }
 
@@ -560,6 +590,101 @@ export function Standards() {
                   placeholder="Motivair"
                 />
               </div>
+            </div>
+          </div>
+        )}
+
+        {section === 'power' && (
+          <div className="panel">
+            <div className="section-title" style={{ marginTop: 0 }}>
+              <h2 style={{ margin: 0 }}>Power by rack type</h2>
+              <button type="button" className="btn" onClick={addPowerRack}>
+                Add row
+              </button>
+            </div>
+            <p className="panel-meta">
+              One row each for GPU, CPU, Storage, Edge, and Network. Voltage,
+              amps, PDU, and power shelf are placeholders until you fill them.
+              Save writes them with the other standards.
+            </p>
+            <div className="table-wrap">
+              <table className="data">
+                <thead>
+                  <tr>
+                    <th>Rack Type</th>
+                    <th>Voltage</th>
+                    <th>Amps</th>
+                    <th>PDU</th>
+                    <th>Power Shelf</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {form.powerRacks.map((row, i) => (
+                    <tr key={i}>
+                      <td>
+                        <input
+                          aria-label={`Rack type ${i + 1}`}
+                          value={row.rackType}
+                          placeholder="Rack type"
+                          onChange={(e) =>
+                            updatePowerRack(i, { rackType: e.target.value })
+                          }
+                        />
+                      </td>
+                      <td>
+                        <input
+                          aria-label={`${row.rackType || 'Rack'} voltage`}
+                          value={row.voltage}
+                          placeholder="e.g. 415 V, 3-phase"
+                          onChange={(e) =>
+                            updatePowerRack(i, { voltage: e.target.value })
+                          }
+                        />
+                      </td>
+                      <td>
+                        <input
+                          aria-label={`${row.rackType || 'Rack'} amps`}
+                          value={row.amps}
+                          placeholder="e.g. 60 A"
+                          onChange={(e) =>
+                            updatePowerRack(i, { amps: e.target.value })
+                          }
+                        />
+                      </td>
+                      <td>
+                        <input
+                          aria-label={`${row.rackType || 'Rack'} PDU`}
+                          value={row.pdu}
+                          placeholder="e.g. metered rack PDU"
+                          onChange={(e) =>
+                            updatePowerRack(i, { pdu: e.target.value })
+                          }
+                        />
+                      </td>
+                      <td>
+                        <input
+                          aria-label={`${row.rackType || 'Rack'} power shelf`}
+                          value={row.powerShelf}
+                          placeholder="e.g. in-rack power shelf"
+                          onChange={(e) =>
+                            updatePowerRack(i, { powerShelf: e.target.value })
+                          }
+                        />
+                      </td>
+                      <td>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-danger"
+                          onClick={() => removePowerRack(i)}
+                        >
+                          Remove
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           </div>
         )}

@@ -61,11 +61,22 @@ export interface CoolingDefaults {
   rdhxVendor: string;
 }
 
+/** Project power standard for one rack type (voltage, feed, PDU, shelf). */
+export interface RackPowerStandard {
+  rackType: string;
+  voltage: string;
+  amps: string;
+  pdu: string;
+  powerShelf: string;
+}
+
 export interface ProjectStandards {
   id: string;
   planeNaming: PlaneNaming;
   suBaselines: SuBaseline[];
   cooling: CoolingDefaults;
+  /** One row per rack type. Spec fields start empty until the project fills them. */
+  powerRacks: RackPowerStandard[];
   rackRoles: string[];
   workflowNote: string;
   updatedAt: string;
