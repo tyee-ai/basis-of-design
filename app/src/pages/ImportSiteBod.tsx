@@ -8,7 +8,7 @@ import {
   coolingModeLabel,
 } from '../data/cooling';
 import { Toast } from '../components/Toast';
-import { useAppStore, useStoreActions } from '../hooks/useStore';
+import { useAppStore, useSiteSync, useStoreActions } from '../hooks/useStore';
 import {
   DOCX_MIME,
   arrayBufferToBase64,
@@ -77,6 +77,7 @@ function looksLikeJson(text: string): boolean {
 
 export function ImportSiteBod() {
   const store = useAppStore();
+  const sync = useSiteSync();
   const actions = useStoreActions();
   const navigate = useNavigate();
   const defaultTemplate = store.templates[0]?.id ?? '';
@@ -264,9 +265,18 @@ export function ImportSiteBod() {
     });
   }
 
-  function onImportSubmit(e: FormEvent) {
+  async function onImportSubmit(e: FormEvent) {
     e.preventDefault();
+    if (busy) return;
     setError(null);
+    if (!sync.ready) {
+      setError('Still loading site BoDs from the server.');
+      return;
+    }
+    if (sync.error) {
+      setError(sync.error);
+      return;
+    }
     let items = preview;
     if (!items?.length) {
       if (!pasteText.trim()) {
@@ -300,26 +310,36 @@ export function ImportSiteBod() {
       }
     }
 
-    const created = items.map((item) =>
-      actions.importSiteBod({
-        site: {
-          ...item.site,
-          templateId:
-            item.site.templateId &&
-            store.templates.some((t) => t.id === item.site.templateId)
-              ? item.site.templateId
-              : defaultTemplate,
-        },
-        rackMatrix: item.rackMatrix,
-        mode: importMode,
-      }),
-    );
-    setToast(
-      created.length === 1
-        ? `Imported “${created[0].name || created[0].siteCode}”`
-        : `Imported ${created.length} site BoDs`,
-    );
-    navigate(created.length === 1 ? `/sites/${created[0].id}` : '/sites');
+    setBusy(true);
+    try {
+      const created = [];
+      for (const item of items) {
+        created.push(
+          await actions.importSiteBod({
+            site: {
+              ...item.site,
+              templateId:
+                item.site.templateId &&
+                store.templates.some((t) => t.id === item.site.templateId)
+                  ? item.site.templateId
+                  : defaultTemplate,
+            },
+            rackMatrix: item.rackMatrix,
+            mode: importMode,
+          }),
+        );
+      }
+      setToast(
+        created.length === 1
+          ? `Imported “${created[0].name || created[0].siteCode}”`
+          : `Imported ${created.length} site BoDs`,
+      );
+      navigate(created.length === 1 ? `/sites/${created[0].id}` : '/sites');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not import site BoD');
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function onArtifactFile(file: File | null) {
@@ -370,9 +390,14 @@ export function ImportSiteBod() {
     }
   }
 
-  function onRegister(e: FormEvent) {
+  async function onRegister(e: FormEvent) {
     e.preventDefault();
+    if (busy) return;
     setError(null);
+    if (sync.error) {
+      setError(sync.error);
+      return;
+    }
     if (!form.name.trim() || !form.siteCode.trim() || !form.location.trim()) {
       setError('Name, site code, and location are required.');
       return;
@@ -381,12 +406,19 @@ export function ImportSiteBod() {
       setError('Choose a template.');
       return;
     }
-    const saved = actions.importSiteBod({
-      site: form,
-      mode: 'always-new',
-    });
-    setToast(`Added existing site BoD “${saved.name}”`);
-    navigate(`/sites/${saved.id}`);
+    setBusy(true);
+    try {
+      const saved = await actions.importSiteBod({
+        site: form,
+        mode: 'always-new',
+      });
+      setToast(`Added existing site BoD “${saved.name}”`);
+      navigate(`/sites/${saved.id}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not add site BoD');
+    } finally {
+      setBusy(false);
+    }
   }
 
   if (!templateOptions.length) {

@@ -1,15 +1,16 @@
 import { Link } from 'react-router-dom';
-import { useAppStore, useStoreActions } from '../hooks/useStore';
+import { useAppStore, useSiteSync, useStoreActions } from '../hooks/useStore';
 import {
   DOCX_MIME,
-  downloadBase64File,
   hasSiteArtifact,
   isDocxFileName,
 } from '../lib/artifactBinary';
 import { downloadJson } from '../lib/siteBodImport';
+import { downloadSiteArtifact } from '../storage/siteBodApi';
 
 export function Sites() {
   const { siteBods, templates } = useAppStore();
+  const sync = useSiteSync();
   const actions = useStoreActions();
 
   function templateName(id: string) {
@@ -23,12 +24,12 @@ export function Sites() {
   }
 
   function downloadDocx(s: (typeof siteBods)[number]) {
-    if (!s.artifactBinaryBase64) return;
-    downloadBase64File(
-      s.artifactBinaryBase64,
+    void downloadSiteArtifact(
+      s.id,
       s.artifactFileName || `${s.siteCode || s.name || 'site'}.docx`,
-      s.artifactMimeType || DOCX_MIME,
-    );
+    ).catch((err) => {
+      alert(err instanceof Error ? err.message : 'Could not download the file');
+    });
   }
 
   return (
@@ -37,8 +38,9 @@ export function Sites() {
         <div>
           <h1>Site BoDs</h1>
           <p className="lede">
-            Site and cluster Basis of Design instances — create new from a
-            template, or add an existing BoD (Word .docx kept as-is, JSON, or
+            Site and cluster Basis of Design instances, stored on this server
+            so every browser sees the same list. Create from a template, or add
+            an existing BoD (Word .docx kept as the original file, JSON, or
             register).
           </p>
         </div>
@@ -52,7 +54,11 @@ export function Sites() {
         </div>
       </div>
 
-      {siteBods.length === 0 ? (
+      {!sync.ready ? (
+        <div className="empty">Loading site BoDs…</div>
+      ) : sync.error ? (
+        <div className="empty">{sync.error}</div>
+      ) : siteBods.length === 0 ? (
         <div className="empty">
           No site BoDs yet.{' '}
           <Link to="/sites/new">Create from a template</Link>
@@ -129,7 +135,13 @@ export function Sites() {
                     className="btn btn-danger"
                     onClick={() => {
                       if (confirm(`Delete BoD “${s.name || s.siteCode}”?`)) {
-                        actions.deleteSiteBod(s.id);
+                        void actions.deleteSiteBod(s.id).catch((err) => {
+                          alert(
+                            err instanceof Error
+                              ? err.message
+                              : 'Could not delete site BoD',
+                          );
+                        });
                       }
                     }}
                   >

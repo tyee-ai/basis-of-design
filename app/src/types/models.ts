@@ -1,4 +1,4 @@
-/** Domain models — shaped for a future API swap. localStorage is the v1 backend. */
+/** Domain models. Site BoDs are stored on the server; standards and templates stay in the browser. */
 
 export type GpuRail = 'Rack Server / HGX' | 'Rack Scale (NVL72)';
 
@@ -178,7 +178,7 @@ export interface SiteBod {
   artifactLink?: string;
   /** Original filename when a BoD artifact was attached (.docx, .md, …). */
   artifactFileName?: string;
-  /** Pasted or uploaded text artifact body (markdown/text) kept in localStorage. */
+  /** Pasted or uploaded text artifact body (markdown/text) kept with the site record. */
   artifactBody?: string;
   /**
    * Original binary artifact (e.g. Word .docx) as base64 — not converted to

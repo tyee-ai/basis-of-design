@@ -2,7 +2,6 @@ import { useCallback, useSyncExternalStore } from 'react';
 import * as repo from '../storage/repository';
 import type { AppStore } from '../types/models';
 
-const STORAGE_KEY = 'bod-app-store-v1';
 const listeners = new Set<() => void>();
 
 function subscribe(cb: () => void) {
@@ -14,30 +13,49 @@ function emit() {
   listeners.forEach((l) => l());
 }
 
-/** Persist seed on first visit so subsequent loads are stable. */
-function ensureSeeded(): AppStore {
-  if (typeof localStorage !== 'undefined' && !localStorage.getItem(STORAGE_KEY)) {
-    return repo.resetStore();
-  }
-  return repo.getStore();
+let cache: AppStore = repo.getStore();
+
+export interface SiteSyncState {
+  ready: boolean;
+  error: string | null;
 }
 
-let cache: AppStore = ensureSeeded();
+let syncState: SiteSyncState = { ready: false, error: null };
 
-function refresh(): AppStore {
+function publish() {
   cache = repo.getStore();
   emit();
-  return cache;
 }
+
+void repo.startHydration().then(
+  () => {
+    syncState = { ready: true, error: null };
+    publish();
+  },
+  (err: unknown) => {
+    syncState = {
+      ready: true,
+      error:
+        err instanceof Error && err.message
+          ? err.message
+          : 'Could not load site BoDs from the server.',
+    };
+    publish();
+  },
+);
 
 export function useAppStore(): AppStore {
   return useSyncExternalStore(subscribe, () => cache, () => cache);
 }
 
+export function useSiteSync(): SiteSyncState {
+  return useSyncExternalStore(subscribe, () => syncState, () => syncState);
+}
+
 export function useStoreActions() {
   const run = useCallback(<T,>(fn: () => T): T => {
     const result = fn();
-    refresh();
+    publish();
     return result;
   }, []);
 
@@ -47,16 +65,32 @@ export function useStoreActions() {
     deleteTemplate: (id: string) => run(() => repo.deleteTemplate(id)),
     saveStandards: (s: Parameters<typeof repo.saveStandards>[0]) =>
       run(() => repo.saveStandards(s)),
-    upsertSiteBod: (input: Parameters<typeof repo.upsertSiteBod>[0]) =>
-      run(() => repo.upsertSiteBod(input)),
-    importSiteBod: (input: Parameters<typeof repo.importSiteBod>[0]) =>
-      run(() => repo.importSiteBod(input)),
-    deleteSiteBod: (id: string) => run(() => repo.deleteSiteBod(id)),
-    saveRackMatrix: (m: Parameters<typeof repo.saveRackMatrix>[0]) =>
-      run(() => repo.saveRackMatrix(m)),
+    upsertSiteBod: async (input: Parameters<typeof repo.upsertSiteBod>[0]) => {
+      const result = await repo.upsertSiteBod(input);
+      publish();
+      return result;
+    },
+    importSiteBod: async (input: Parameters<typeof repo.importSiteBod>[0]) => {
+      const result = await repo.importSiteBod(input);
+      publish();
+      return result;
+    },
+    deleteSiteBod: async (id: string) => {
+      await repo.deleteSiteBod(id);
+      publish();
+    },
+    saveRackMatrix: async (m: Parameters<typeof repo.saveRackMatrix>[0]) => {
+      const result = await repo.saveRackMatrix(m);
+      publish();
+      return result;
+    },
     resetStore: () => run(() => repo.resetStore()),
     exportJson: () => repo.exportStoreJson(),
     exportSiteBodJson: (id: string) => repo.exportSiteBodJson(id),
-    importJson: (json: string) => run(() => repo.importStoreJson(json)),
+    importJson: async (json: string) => {
+      const result = await repo.importStoreJson(json);
+      publish();
+      return result;
+    },
   };
 }

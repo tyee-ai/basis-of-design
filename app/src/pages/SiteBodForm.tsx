@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { blankSiteBod } from '../data/seed';
-import { useAppStore, useStoreActions } from '../hooks/useStore';
+import { useAppStore, useSiteSync, useStoreActions } from '../hooks/useStore';
 import { Toast } from '../components/Toast';
 import {
   CDU_TOPOLOGIES,
@@ -11,10 +11,10 @@ import {
 } from '../data/cooling';
 import {
   DOCX_MIME,
-  downloadBase64File,
   hasSiteArtifact,
   isDocxFileName,
 } from '../lib/artifactBinary';
+import { downloadSiteArtifact } from '../storage/siteBodApi';
 import { downloadJson } from '../lib/siteBodImport';
 import type {
   BodStatus,
@@ -54,6 +54,17 @@ function lookupSuHint(
 }
 
 export function SiteBodForm() {
+  const sync = useSiteSync();
+  if (!sync.ready) {
+    return <div className="empty">Loading site BoDs…</div>;
+  }
+  if (sync.error) {
+    return <div className="empty">{sync.error}</div>;
+  }
+  return <SiteBodEditor />;
+}
+
+function SiteBodEditor() {
   const { id } = useParams();
   const [params] = useSearchParams();
   const navigate = useNavigate();
@@ -102,6 +113,7 @@ export function SiteBodForm() {
           },
   );
   const [toast, setToast] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   const [showArtifact, setShowArtifact] = useState(() =>
     hasSiteArtifact(existing ?? {}),
   );
@@ -119,13 +131,21 @@ export function SiteBodForm() {
     setForm((f) => ({ ...f, [key]: value }));
   }
 
-  function onSubmit(e: FormEvent) {
+  async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    const saved = actions.upsertSiteBod(
-      existing ? { ...form, id: existing.id } : form,
-    );
-    setToast('Site BoD saved');
-    navigate(`/sites/${saved.id}`, { replace: true });
+    if (saving) return;
+    setSaving(true);
+    try {
+      const saved = await actions.upsertSiteBod(
+        existing ? { ...form, id: existing.id } : form,
+      );
+      setToast('Site BoD saved on the server');
+      navigate(`/sites/${saved.id}`, { replace: true });
+    } catch (err) {
+      setToast(err instanceof Error ? err.message : 'Could not save site BoD');
+    } finally {
+      setSaving(false);
+    }
   }
 
   if (id && !existing) {
@@ -770,7 +790,7 @@ export function SiteBodForm() {
               {hasBinaryDocx ? (
                 <div className="field span-2">
                   <p className="panel-meta" style={{ marginBottom: '0.5rem' }}>
-                    Original Word document stored as .docx (
+                    Original Word document stored on the server as .docx (
                     {Math.round(
                       ((form.artifactBinaryBase64?.length ?? 0) * 3) / 4 / 1024,
                     )}{' '}
@@ -780,14 +800,20 @@ export function SiteBodForm() {
                     <button
                       type="button"
                       className="btn btn-primary"
-                      onClick={() =>
-                        downloadBase64File(
-                          form.artifactBinaryBase64!,
+                      onClick={() => {
+                        if (!existing) return;
+                        void downloadSiteArtifact(
+                          existing.id,
                           form.artifactFileName ||
                             `${form.siteCode || form.name || 'site'}.docx`,
-                          form.artifactMimeType || DOCX_MIME,
-                        )
-                      }
+                        ).catch((err) => {
+                          setToast(
+                            err instanceof Error
+                              ? err.message
+                              : 'Could not download the file',
+                          );
+                        });
+                      }}
                     >
                       Download / open .docx
                     </button>
@@ -826,8 +852,12 @@ export function SiteBodForm() {
         </div>
 
         <div className="actions">
-          <button type="submit" className="btn btn-primary">
-            {existing ? 'Save changes' : 'Create site BoD'}
+          <button type="submit" className="btn btn-primary" disabled={saving}>
+            {saving
+              ? 'Saving…'
+              : existing
+                ? 'Save changes'
+                : 'Create site BoD'}
           </button>
         </div>
       </form>

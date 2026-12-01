@@ -78,7 +78,7 @@ Do not invent site-specific SU sizes unless Foundation records an override.
 
 ## Web app (local workspace)
 
-A Vite + React + TypeScript UI under [`app/`](app/) for managing BoD work locally (localStorage persistence; models ready for a future API).
+A Vite + React + TypeScript UI under [`app/`](app/). Site BoDs are stored on the server (see Docker notes below). Templates and standards stay in this browser.
 
 ### Dev (Node on the host)
 
@@ -111,6 +111,23 @@ Open **`https://192.168.1.227:7443/`**. HTTP on host `:8080` redirects to HTTPS 
 
 Sidebar footer shows the **build date**. **Reachability** (nav) lists browser sessions and source IPs for LAN debugging (`/api/reachability`).
 
+### Site BoD storage
+
+Site BoDs — created in the app, or imported from JSON, Markdown, or Word — are stored on the server, not in the browser. Word `.docx` files are kept as the original bytes (they are not converted to JSON or Markdown).
+
+Host path: **`./data`** (override with `BOD_DATA_HOST_PATH`), mounted at **`/var/lib/bod`** in the container. Site BoD files are written to **`./data/site-bods`**. `docker compose up --force-recreate` recreates the container and leaves this directory in place, so site BoDs are not wiped. Delete `./data` only when you mean to remove them.
+
+Inside the mount:
+
+| Path | Contents |
+| --- | --- |
+| `site-bods/index.json` | List order |
+| `site-bods/<id>/record.json` | Site BoD fields (no `.docx` payload) |
+| `site-bods/<id>/artifact` | Original Word `.docx` bytes, when the site has one |
+| `site-bods/<id>/rack.json` | Rack-type matrix for that site |
+
+The first time a browser loads the app, if that browser still has site BoDs under `localStorage` key `bod-app-store-v1` and the server has none, those records are uploaded once. After that the server is the list every browser sees. Templates and standards stay in the browser. There is still no auth.
+
 Equivalent without compose:
 
 ```bash
@@ -118,6 +135,7 @@ docker build -t bod-workspace:local ./app
 docker run --rm -e BOD_HTTPS_PORT=7443 \
   -p 8080:80 -p 7443:443 \
   -v "$(pwd)/certs:/etc/nginx/certs:ro" \
+  -v "$(pwd)/data:/var/lib/bod" \
   bod-workspace:local
 ```
 
@@ -125,7 +143,7 @@ docker run --rm -e BOD_HTTPS_PORT=7443 \
 | --- | --- | --- |
 | Overview | `/` | Workspace home + recent site BoDs |
 | Templates | `/templates` | Browse / select / add BoD templates (seeded from `docs/bod-template`) |
-| Site BoDs | `/sites`, `/sites/new`, `/sites/import` | Create, edit, or **add existing** site BoDs (JSON / Markdown / Word import, or register + artifact) |
+| Site BoDs | `/sites`, `/sites/new`, `/sites/import` | Create, edit, or **add existing** site BoDs (JSON / Markdown / Word import, or register + artifact). Stored on the server under `./data/site-bods` |
 | Standards | `/standards/...` | Separate pages: Network Plane Naming, SU Baseline by GPU Family, Data Center Cooling, Power, Workflow |
 | Rack types | `/rack-types` | Rack-type summary matrix per site (foundation §3) |
 

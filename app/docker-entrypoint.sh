@@ -8,7 +8,7 @@ if [ -z "${BUILD_TIME:-}" ] && [ -f /opt/bod/BUILD_TIME ]; then
 fi
 
 # Ensure access log path exists for the status helper
-mkdir -p /var/log/nginx
+mkdir -p /var/log/nginx "${BOD_DATA_DIR:-/var/lib/bod}"
 touch /var/log/nginx/bod_access.log
 chown nginx:nginx /var/log/nginx/bod_access.log 2>/dev/null || true
 

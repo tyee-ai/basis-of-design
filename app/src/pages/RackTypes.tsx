@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { emptyRackMatrix } from '../data/seed';
-import { useAppStore, useStoreActions } from '../hooks/useStore';
+import { useAppStore, useSiteSync, useStoreActions } from '../hooks/useStore';
 import { Toast } from '../components/Toast';
 import {
   RACK_METRICS,
@@ -39,6 +39,7 @@ function sumRow(
 export function RackTypes() {
   const [params, setParams] = useSearchParams();
   const store = useAppStore();
+  const sync = useSiteSync();
   const actions = useStoreActions();
   const siteParam = params.get('site') ?? '';
   const selectedId =
@@ -92,15 +93,19 @@ export function RackTypes() {
     });
   }
 
-  function save() {
+  async function save() {
     if (!matrix) return;
-    const saved = actions.saveRackMatrix({
-      ...matrix,
-      siteLabel: site?.siteCode || site?.name || matrix.siteLabel,
-      gpuFamilyLabel: site?.gpuFamily || matrix.gpuFamilyLabel,
-    });
-    setMatrix(structuredClone(saved));
-    setToast('Rack type matrix saved');
+    try {
+      const saved = await actions.saveRackMatrix({
+        ...matrix,
+        siteLabel: site?.siteCode || site?.name || matrix.siteLabel,
+        gpuFamilyLabel: site?.gpuFamily || matrix.gpuFamilyLabel,
+      });
+      setMatrix(structuredClone(saved));
+      setToast('Rack type matrix saved');
+    } catch (err) {
+      setToast(err instanceof Error ? err.message : 'Could not save rack matrix');
+    }
   }
 
   return (
@@ -130,7 +135,11 @@ export function RackTypes() {
         </div>
       </div>
 
-      {store.siteBods.length === 0 ? (
+      {!sync.ready ? (
+        <div className="empty">Loading site BoDs…</div>
+      ) : sync.error ? (
+        <div className="empty">{sync.error}</div>
+      ) : store.siteBods.length === 0 ? (
         <div className="empty">
           Create a site BoD first to edit its rack-type matrix.{' '}
           <Link to="/sites/new">Create site BoD</Link>

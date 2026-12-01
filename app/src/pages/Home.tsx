@@ -1,8 +1,9 @@
 import { Link } from 'react-router-dom';
-import { useAppStore } from '../hooks/useStore';
+import { useAppStore, useSiteSync } from '../hooks/useStore';
 
 export function Home() {
   const store = useAppStore();
+  const sync = useSiteSync();
 
   return (
     <div>
@@ -10,8 +11,8 @@ export function Home() {
         <h1>Basis of Design workspace</h1>
         <p className="lede">
           Browse templates, create a site or cluster BoD from project fields,
-          keep standards aligned, and fill the rack-type matrix — all persisted
-          locally for v1.
+          keep standards aligned, and fill the rack-type matrix. Site BoDs are
+          stored on this server. Templates and standards stay in this browser.
         </p>
       </div>
 
@@ -65,7 +66,11 @@ export function Home() {
         </h2>
         <Link to="/sites">View all</Link>
       </div>
-      {store.siteBods.length === 0 ? (
+      {!sync.ready ? (
+        <div className="empty">Loading site BoDs…</div>
+      ) : sync.error ? (
+        <div className="empty">{sync.error}</div>
+      ) : store.siteBods.length === 0 ? (
         <div className="empty">
           No site BoDs yet.{' '}
           <Link to="/sites/new">Create one from a template</Link>

@@ -1,4 +1,4 @@
-/** Binary site BoD artifacts (especially original .docx) stored as base64 in localStorage. */
+/** Binary site BoD artifacts (especially original .docx). The server stores the file bytes. */
 
 export const DOCX_MIME =
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
