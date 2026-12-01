@@ -6,6 +6,9 @@ export type CoolingMode = 'liquid' | 'air' | 'hybrid' | 'rdhx';
 
 export type CduTopology = 'in-rack' | 'end-of-row' | 'perimeter' | 'none (air-only)';
 
+/** Top or bottom connection / feed. Empty until the project sets it. */
+export type FeedSide = 'top' | 'bottom' | '';
+
 /** Locked project vendors by CDU topology (standards / site fill). */
 export interface CduVendorConvention {
   topology: CduTopology;
@@ -57,8 +60,22 @@ export interface CoolingDefaults {
   coolingMode: CoolingMode;
   /** Canonical vendors per topology: in-rack Dell/Super Micro; end-of-row Vertiv */
   cduVendors: CduVendorConvention[];
+  /** CDU quick-connect or valve designation. Include the type name; unit is not implied. */
+  cduConnectorValveType: string;
+  /** CDU hose length, with unit in the value (for example "2 m"). */
+  cduHoseLength: string;
+  /** CDU hose diameter, with unit in the value (for example "1 in"). */
+  cduHoseDiameter: string;
+  /** CDU hose connection side. */
+  cduConnection: FeedSide;
   /** Current RDHX vendor convention */
   rdhxVendor: string;
+  /** RDHX manifold or hose connector designation. */
+  rdhxConnectorType: string;
+  /** RDHX liquid supply feed side. */
+  rdhxLiquidFeed: FeedSide;
+  /** RDHX power feed side. */
+  rdhxPowerFeed: FeedSide;
 }
 
 /** Project power standard for one rack type (voltage, feed, PDU, shelf). */
