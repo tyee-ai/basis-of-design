@@ -619,7 +619,7 @@ function SiteBodEditor() {
                 }
               />
             </div>
-            <div className="field">
+            <div className="field span-3">
               <label htmlFor="cpuNotes">CPU notes</label>
               <input
                 id="cpuNotes"
