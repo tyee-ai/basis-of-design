@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Lightweight LAN reachability helper: sessions + source IPs for the BoD app."""
+"""LAN API: reachability (sessions + source IPs) and site BoD persistence."""
 
 from __future__ import annotations
 
@@ -8,15 +8,37 @@ import os
 import re
 import threading
 import time
+import traceback
 from collections import defaultdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
+
+from site_bod_store import SiteBodError, SiteBodStore
 
 HOST = os.environ.get("BOD_STATUS_HOST", "127.0.0.1")
 PORT = int(os.environ.get("BOD_STATUS_PORT", "8090"))
 ACCESS_LOG = os.environ.get("BOD_ACCESS_LOG", "/var/log/nginx/bod_access.log")
 BUILD_TIME = os.environ.get("BUILD_TIME", "unknown")
 SESSION_TTL_SEC = int(os.environ.get("BOD_SESSION_TTL_SEC", str(60 * 60 * 8)))
+DATA_DIR = os.environ.get("BOD_DATA_DIR", "/var/lib/bod")
+MAX_BODY_BYTES = 32 * 1024 * 1024
+
+_store: SiteBodStore | None = None
+_SITE_ID = re.compile(r"^/api/site-bods/([^/]+)$")
+_SITE_ARTIFACT = re.compile(r"^/api/site-bods/([^/]+)/artifact$")
+_SITE_RACK = re.compile(r"^/api/site-bods/([^/]+)/rack$")
+
+
+def configure_store(store: SiteBodStore) -> None:
+    global _store
+    _store = store
+
+
+def get_store() -> SiteBodStore:
+    global _store
+    if _store is None:
+        _store = SiteBodStore(DATA_DIR)
+    return _store
 
 _lock = threading.Lock()
 # session_id -> { ip, firstSeen, lastSeen, hits }
@@ -174,29 +196,82 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def _read_json(self) -> dict:
+    def _read_body(self) -> bytes:
         length = int(self.headers.get("Content-Length", "0") or "0")
-        if length <= 0:
+        if length < 0 or length > MAX_BODY_BYTES:
+            raise SiteBodError("body_too_large", 413)
+        if length == 0:
+            return b""
+        return self.rfile.read(length)
+
+    def _read_json(self) -> dict:
+        try:
+            raw = self._read_body()
+        except SiteBodError:
             return {}
-        raw = self.rfile.read(length)
+        if not raw:
+            return {}
         try:
             data = json.loads(raw.decode("utf-8"))
             return data if isinstance(data, dict) else {}
         except (json.JSONDecodeError, UnicodeDecodeError):
             return {}
 
+    def _read_json_strict(self) -> dict:
+        raw = self._read_body()
+        if not raw:
+            raise SiteBodError("body_required")
+        try:
+            data = json.loads(raw.decode("utf-8"))
+        except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+            raise SiteBodError("invalid_json") from exc
+        if not isinstance(data, dict):
+            raise SiteBodError("body_must_be_object")
+        return data
+
+    def _bytes(self, code: int, payload: bytes, content_type: str, filename: str | None = None) -> None:
+        self.send_response(code)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(payload)))
+        self.send_header("Cache-Control", "no-store")
+        if filename:
+            self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+        self.end_headers()
+        self.wfile.write(payload)
+
+    def _site_error(self, exc: Exception) -> None:
+        if isinstance(exc, SiteBodError):
+            self._json(exc.status, {"error": str(exc)})
+            return
+        traceback.print_exc()
+        self._json(500, {"error": "server_error"})
+
     def do_GET(self) -> None:  # noqa: N802
-        path = urlparse(self.path).path
+        path = urlparse(self.path).path.rstrip("/") or "/"
         if path in ("/api/reachability", "/api/status"):
             self._json(200, build_payload())
             return
         if path == "/api/health":
             self._json(200, {"ok": True, "buildTime": BUILD_TIME})
             return
+        artifact = _SITE_ARTIFACT.match(path)
+        if artifact:
+            try:
+                data, filename, mime = get_store().artifact_file(unquote(artifact.group(1)))
+                self._bytes(200, data, mime, filename)
+            except Exception as exc:
+                self._site_error(exc)
+            return
+        if path == "/api/site-bods":
+            try:
+                self._json(200, get_store().snapshot())
+            except Exception as exc:
+                self._site_error(exc)
+            return
         self._json(404, {"error": "not_found"})
 
     def do_POST(self) -> None:  # noqa: N802
-        path = urlparse(self.path).path
+        path = urlparse(self.path).path.rstrip("/") or "/"
         if path == "/api/ping":
             data = self._read_json()
             sid = data.get("sessionId")
@@ -216,10 +291,74 @@ class Handler(BaseHTTPRequestHandler):
                 },
             )
             return
+        if path == "/api/site-bods/migrate":
+            try:
+                body = self._read_json_strict()
+                snap, status = get_store().migrate(
+                    body.get("siteBods", []),
+                    body.get("rackMatrices", []),
+                )
+                self._json(status, snap)
+            except Exception as exc:
+                self._site_error(exc)
+            return
         self._json(404, {"error": "not_found"})
+
+    def do_PUT(self) -> None:  # noqa: N802
+        path = urlparse(self.path).path.rstrip("/") or "/"
+        rack = _SITE_RACK.match(path)
+        if rack:
+            try:
+                body = self._read_json_strict()
+                matrix = body.get("rackMatrix", body)
+                saved = get_store().save_rack(unquote(rack.group(1)), matrix)
+                self._json(200, saved)
+            except Exception as exc:
+                self._site_error(exc)
+            return
+        site = _SITE_ID.match(path)
+        if site:
+            try:
+                body = self._read_json_strict()
+                raw = body.get("siteBod", body)
+                if not isinstance(raw, dict):
+                    raise SiteBodError("site_must_be_object")
+                if "artifactBinaryBase64" in raw:
+                    artifact = raw.get("artifactBinaryBase64")
+                    if not isinstance(artifact, str):
+                        raise SiteBodError("artifact_must_be_string")
+                else:
+                    artifact = None
+                rack = body.get("rackMatrix") if "rackMatrix" in body else None
+                if rack is not None and not isinstance(rack, dict):
+                    raise SiteBodError("rack_must_be_object")
+                saved = get_store().upsert(
+                    unquote(site.group(1)),
+                    raw,
+                    artifact=artifact,
+                    rack=rack,
+                )
+                self._json(200, saved)
+            except Exception as exc:
+                self._site_error(exc)
+            return
+        self._json(404, {"error": "not_found"})
+
+    def do_DELETE(self) -> None:  # noqa: N802
+        path = urlparse(self.path).path.rstrip("/") or "/"
+        site = _SITE_ID.match(path)
+        if not site:
+            self._json(404, {"error": "not_found"})
+            return
+        try:
+            get_store().delete(unquote(site.group(1)))
+            self._json(200, {"ok": True})
+        except Exception as exc:
+            self._site_error(exc)
 
 
 def main() -> None:
+    get_store()
     httpd = ThreadingHTTPServer((HOST, PORT), Handler)
     print(f"bod status listening on {HOST}:{PORT}", flush=True)
     httpd.serve_forever()

@@ -1,0 +1,5 @@
+# Site BoD files written by the Docker app (see README Docker notes)
+data/
+
+__pycache__/
+*.pyc

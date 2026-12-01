@@ -11,6 +11,8 @@ services:
       # Used by nginx template for HTTP→HTTPS redirects (must match published HTTPS host port)
       BOD_HTTPS_PORT: ${BOD_HTTPS_PORT:-7443}
       BUILD_TIME: ${BUILD_TIME:-}
+      # Site BoD files inside the container. Host path is the volume below.
+      BOD_DATA_DIR: /var/lib/bod
     ports:
       # Host ports are configurable; container still uses nginx 80 / 443
       - "${BOD_HTTP_PORT:-8080}:80"
@@ -18,4 +20,7 @@ services:
     volumes:
       # Place tls.crt + tls.key here (see certs/README.md / scripts/generate-lan-certs.sh)
       - ./certs:/etc/nginx/certs:ro
+      # Site BoD records + original .docx bytes. Survives `docker compose up --force-recreate`.
+      # Files land in ./data/site-bods inside this mount.
+      - ${BOD_DATA_HOST_PATH:-./data}:/var/lib/bod
     restart: unless-stopped
