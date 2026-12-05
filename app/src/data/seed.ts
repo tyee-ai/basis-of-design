@@ -1,3 +1,4 @@
+import { emptyRackPlan, HGX_SITE_RAIL } from '../lib/gpuPlatform';
 import { defaultCatalog } from './catalog';
 import type {
   AppStore,
@@ -214,7 +215,13 @@ export function blankSiteBod(templateId: string): Omit<SiteBod, 'id' | 'createdA
     location: '',
     powerBudgetMw: 0,
     gpuFamily: 'B300',
-    gpuRail: 'Rack Server / HGX',
+    gpuRail: HGX_SITE_RAIL,
+    hgxNodeCount: null,
+    nvl72RackCount: null,
+    gpuCount: null,
+    gpuCountKept: false,
+    eastWestFabric: '',
+    racks: emptyRackPlan('liquid'),
     suCount: 1,
     northSouth: blankNetworkSwitchPlan(),
     eastWest: blankNetworkSwitchPlan(),

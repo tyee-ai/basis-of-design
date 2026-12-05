@@ -22,6 +22,13 @@ MAX_ARTIFACT_BYTES = 24 * 1024 * 1024
 _ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$")
 _RESERVED_IDS = frozenset({"migrate", "index"})
 _RAILS = frozenset({"Rack Server / HGX", "Rack Scale (NVL72)"})
+_SITE_RAILS = frozenset({"HGX / NVL8 rack server", "Rack Scale / NVL72"})
+_HGX_RAIL = "HGX / NVL8 rack server"
+_RACK_RAIL = "Rack Scale / NVL72"
+_RACK_STANDARDS = frozenset({'19" rack', "OCP v3 rack"})
+_RACK_COOLINGS = frozenset({"liquid", "hybrid", "air"})
+_FABRICS = frozenset({"InfiniBand", "RoCEv2"})
+_RACK_LINES = ("gpu", "cpu", "storage", "edge", "demarc")
 _CATALOG_SOURCES = frozenset(
     {
         "gpuNodes",
@@ -456,7 +463,7 @@ def canonical_failures(record: dict) -> list[dict]:
         add("site", "Site", "Site code and location are both required.")
     family = record.get("gpuFamily") if isinstance(record.get("gpuFamily"), str) else ""
     rail = record.get("gpuRail") if isinstance(record.get("gpuRail"), str) else ""
-    if not family.strip() or rail not in _RAILS:
+    if not family.strip() or rail not in _SITE_RAILS:
         add("platform", "Platform", "GPU family and rail are required.")
     power = record.get("powerBudgetMw")
     if isinstance(power, bool) or not isinstance(power, (int, float)) or power <= 0:
@@ -480,13 +487,21 @@ def canonical_failures(record: dict) -> list[dict]:
     if isinstance(su, bool) or not isinstance(su, (int, float)) or su < 1:
         add("su-count", "SU count", "SU count must be at least 1.")
     override = record.get("suBaselineOverride") if isinstance(record.get("suBaselineOverride"), str) else ""
-    if _match_baseline(family, rail) is None and not override.strip():
+    if _match_baseline(family, _canonical_rail(family, rail)) is None and not override.strip():
         add(
             "su-baseline",
             "Canonical SU baseline",
             "Choose a documented GPU family or record a foundation override. SU sizes are not invented.",
         )
-        add("gpu-count", "GPU count", "No canonical SU baseline matches this GPU family and rail.")
+    gpu = record.get("gpuCount")
+    gpu_ok = not isinstance(gpu, bool) and isinstance(gpu, (int, float)) and gpu > 0
+    if not gpu_ok:
+        kind = _family_kind(family) or _kind_from_rail(rail)
+        if kind == "rack":
+            detail = "Enter an NVL72 rack count. GPU count = racks × 72."
+        else:
+            detail = "Enter an HGX node count. GPU count = nodes × 8."
+        add("gpu-count", "GPU count", detail)
     cooling = record.get("coolingMode") if isinstance(record.get("coolingMode"), str) else ""
     needs_fluid = cooling in ("liquid", "hybrid", "rdhx")
     coolant = record.get("coolant") if isinstance(record.get("coolant"), str) else ""
@@ -520,8 +535,264 @@ def _blank_switch() -> dict:
     }
 
 
+def _family_kind(family: str) -> str | None:
+    key = (family or "").strip().lower()
+    exact = {
+        "h100": "hgx",
+        "h200": "hgx",
+        "b200": "hgx",
+        "b300": "hgx",
+        "gb300": "rack",
+        "vera rubin": "rack",
+    }
+    if key in exact:
+        return exact[key]
+    if "vera rubin" in key or re.search(r"\bgb300\b", key):
+        return "rack"
+    if re.search(r"\b(h100|h200|b200|b300)\b", key):
+        return "hgx"
+    return None
+
+
+def _kind_from_rail(rail: str) -> str | None:
+    key = (rail or "").lower()
+    if "nvl72" in key or "rack scale" in key:
+        return "rack"
+    if "nvl8" in key or "hgx" in key or "rack server" in key:
+        return "hgx"
+    return None
+
+
+def _canonical_rail(family: str, rail: str) -> str:
+    kind = _family_kind(family) or _kind_from_rail(rail)
+    if kind == "hgx":
+        return "Rack Server / HGX"
+    if kind == "rack":
+        return "Rack Scale (NVL72)"
+    return ""
+
+
+def _site_rail(family: str, rail: str) -> str:
+    kind = _family_kind(family) or _kind_from_rail(rail)
+    return _RACK_RAIL if kind == "rack" else _HGX_RAIL
+
+
+def _baseline_gpus(family: str) -> int | None:
+    key = (family or "").strip().lower()
+    if key in ("h100", "h200", "b200"):
+        return 256
+    if key == "b300":
+        return 576
+    if key == "gb300":
+        return 1152
+    if key == "vera rubin":
+        return 1008
+    if "vera rubin" in key:
+        return 1008
+    if re.search(r"\bgb300\b", key):
+        return 1152
+    if re.search(r"\bb300\b", key):
+        return 576
+    if re.search(r"\b(h100|h200|b200)\b", key):
+        return 256
+    return None
+
+
+def _opt_int(value: object) -> int | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return int(value)
+
+
+def _match_fabric(value: object) -> str | None:
+    if not isinstance(value, str):
+        return None
+    key = value.lower()
+    roce = "roce" in key
+    ib = "infiniband" in key
+    if roce and ib:
+        return None
+    if roce:
+        return "RoCEv2"
+    if ib:
+        return "InfiniBand"
+    return None
+
+
+def _migrate_fabric(record: dict) -> str:
+    if "eastWestFabric" in record:
+        current = record.get("eastWestFabric")
+        if current in _FABRICS:
+            return str(current)
+        return ""
+    east = record.get("eastWest") if isinstance(record.get("eastWest"), dict) else {}
+    for key in ("type", "notes", "technology"):
+        found = _match_fabric(east.get(key))
+        if found:
+            return found
+    return ""
+
+
+def _rack_line(value: object) -> dict:
+    row = value if isinstance(value, dict) else {}
+    quantity = _opt_int(row.get("quantity"))
+    standard = row.get("standard")
+    return {
+        "quantity": quantity if quantity is not None and quantity > 0 else 0,
+        "standard": standard if standard in _RACK_STANDARDS else "",
+    }
+
+
+def _migrate_racks(record: dict) -> dict:
+    raw = record.get("racks") if isinstance(record.get("racks"), dict) else None
+    cooling = ""
+    if raw and raw.get("cooling") in _RACK_COOLINGS:
+        cooling = raw["cooling"]
+    elif record.get("coolingMode") in _RACK_COOLINGS:
+        cooling = record["coolingMode"]
+    plan = {key: {"quantity": 0, "standard": ""} for key in _RACK_LINES}
+    plan["cooling"] = cooling
+    if not raw:
+        return plan
+    for key in _RACK_LINES:
+        plan[key] = _rack_line(raw.get(key))
+    return plan
+
+
+def _migrate_platform(record: dict) -> None:
+    """Fill GPU, fabric, and rack fields. Does not drop the record or touch artifacts."""
+    family = record.get("gpuFamily") if isinstance(record.get("gpuFamily"), str) else ""
+    rail = record.get("gpuRail") if isinstance(record.get("gpuRail"), str) else ""
+    kind = _family_kind(family) or _kind_from_rail(rail)
+    record["gpuRail"] = _site_rail(family, rail)
+    record["eastWestFabric"] = _migrate_fabric(record)
+    record["racks"] = _migrate_racks(record)
+
+    had_nodes = "hgxNodeCount" in record
+    had_racks = "nvl72RackCount" in record
+    had_kept = "gpuCountKept" in record
+    new_schema = had_nodes or had_racks or had_kept
+    kept_flag = record.get("gpuCountKept") is True
+    nodes = _opt_int(record.get("hgxNodeCount")) if had_nodes else None
+    rack_count = _opt_int(record.get("nvl72RackCount")) if had_racks else None
+
+    if new_schema:
+        if kind == "hgx" and nodes is not None and not kept_flag:
+            record["hgxNodeCount"] = nodes
+            record["nvl72RackCount"] = rack_count if rack_count is not None else 0
+            record["gpuCount"] = nodes * 8
+            record["gpuCountKept"] = False
+            return
+        if kind == "rack" and rack_count is not None and not kept_flag:
+            record["nvl72RackCount"] = rack_count
+            record["hgxNodeCount"] = nodes if nodes is not None else 0
+            record["gpuCount"] = rack_count * 72
+            record["gpuCountKept"] = False
+            return
+        if kept_flag:
+            gpu = _opt_int(record.get("gpuCount"))
+            record["hgxNodeCount"] = None
+            record["nvl72RackCount"] = None
+            record["gpuCount"] = gpu
+            record["gpuCountKept"] = gpu is not None
+            return
+        record["hgxNodeCount"] = nodes
+        record["nvl72RackCount"] = rack_count
+        record["gpuCount"] = None
+        record["gpuCountKept"] = False
+        return
+
+    stored = _opt_int(record.get("gpuCount"))
+    if stored is None:
+        per_su = _baseline_gpus(family)
+        su = _opt_int(record.get("suCount"))
+        if per_su is not None and su is not None:
+            stored = su * per_su
+    if stored is None:
+        record["hgxNodeCount"] = None
+        record["nvl72RackCount"] = None
+        record["gpuCount"] = None
+        record["gpuCountKept"] = False
+        return
+    if kind == "hgx" and stored >= 0 and stored % 8 == 0:
+        record["hgxNodeCount"] = stored // 8
+        record["nvl72RackCount"] = 0
+        record["gpuCount"] = stored
+        record["gpuCountKept"] = False
+        return
+    if kind == "rack" and stored >= 0 and stored % 72 == 0:
+        record["nvl72RackCount"] = stored // 72
+        record["hgxNodeCount"] = 0
+        record["gpuCount"] = stored
+        record["gpuCountKept"] = False
+        return
+    record["hgxNodeCount"] = None
+    record["nvl72RackCount"] = None
+    record["gpuCount"] = stored
+    record["gpuCountKept"] = True
+
+
+def _ensure_block(out: dict, key: str) -> None:
+    block = out.get(key)
+    if not isinstance(block, dict):
+        out[key] = _blank_switch()
+        return
+    for count_key in ("leafCount", "spineCount", "superSpineCount"):
+        if isinstance(block.get(count_key), bool) or not isinstance(block.get(count_key), (int, float)):
+            block[count_key] = 0
+    for text_key in ("manufacturer", "model", "type", "notes"):
+        if not isinstance(block.get(text_key), str):
+            block[text_key] = ""
+
+
+def _ensure_shape(out: dict) -> None:
+    """Fill strings and nested plans so an older partial record still opens."""
+    for key in (
+        "name",
+        "templateId",
+        "siteCode",
+        "location",
+        "gpuFamily",
+        "coolant",
+        "notes",
+        "sla",
+        "approvedBy",
+        "approvedAt",
+        "issuedAt",
+        "suBaselineOverride",
+    ):
+        if not isinstance(out.get(key), str):
+            out[key] = ""
+    if isinstance(out.get("powerBudgetMw"), bool) or not isinstance(out.get("powerBudgetMw"), (int, float)):
+        out["powerBudgetMw"] = 0
+    if isinstance(out.get("suCount"), bool) or not isinstance(out.get("suCount"), (int, float)):
+        out["suCount"] = 0
+    for key in ("northSouth", "eastWest", "management"):
+        _ensure_block(out, key)
+    cpu = out.get("cpu") if isinstance(out.get("cpu"), dict) else {}
+    out["cpu"] = {
+        "nodeCount": _as_int(cpu.get("nodeCount")),
+        "rackCount": _as_int(cpu.get("rackCount")),
+        "notes": cpu.get("notes") if isinstance(cpu.get("notes"), str) else "",
+    }
+    storage = out.get("storage") if isinstance(out.get("storage"), dict) else {}
+    cap = storage.get("capacityPb")
+    out["storage"] = {
+        "nodeCount": _as_int(storage.get("nodeCount")),
+        "capacityPb": cap if not isinstance(cap, bool) and isinstance(cap, (int, float)) else 0,
+        "rackCount": _as_int(storage.get("rackCount")),
+        "notes": storage.get("notes") if isinstance(storage.get("notes"), str) else "",
+    }
+    if out.get("coolingMode") not in ("liquid", "air", "hybrid", "rdhx"):
+        out["coolingMode"] = "liquid"
+    if out.get("cduTopology") not in ("in-rack", "end-of-row", "perimeter", "none (air-only)"):
+        out["cduTopology"] = "end-of-row"
+
+
 def _normalize_site(record: dict) -> dict:
     out = dict(record)
+    _ensure_shape(out)
+    _migrate_platform(out)
     out["status"] = _status_of(out.get("status"))
     for key in ("approvedBy", "approvedAt", "issuedAt", "sla"):
         if not isinstance(out.get(key), str):
