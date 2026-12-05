@@ -1,17 +1,15 @@
 import { blankSiteBod } from '../data/seed';
+import { migrateSitePlatform } from './gpuPlatform';
 import { migrateStatus } from './revision';
 import type {
   CduTopology,
   CoolingMode,
   CpuPlan,
-  GpuRail,
   NetworkSwitchPlan,
   RackTypeMatrix,
   SiteBod,
   StoragePlan,
 } from '../types/models';
-
-const GPU_RAILS: GpuRail[] = ['Rack Server / HGX', 'Rack Scale (NVL72)'];
 const COOLING_MODES: CoolingMode[] = ['liquid', 'air', 'hybrid', 'rdhx'];
 const CDU_TOPOLOGIES: CduTopology[] = [
   'in-rack',
@@ -117,7 +115,13 @@ export function normalizeSiteBod(
     location: asString(raw.location, base.location),
     powerBudgetMw: asNumber(raw.powerBudgetMw, base.powerBudgetMw),
     gpuFamily: asString(raw.gpuFamily, base.gpuFamily) || base.gpuFamily,
-    gpuRail: pickEnum(raw.gpuRail, GPU_RAILS, base.gpuRail),
+    gpuRail: base.gpuRail,
+    hgxNodeCount: base.hgxNodeCount,
+    nvl72RackCount: base.nvl72RackCount,
+    gpuCount: base.gpuCount,
+    gpuCountKept: base.gpuCountKept,
+    eastWestFabric: base.eastWestFabric,
+    racks: base.racks,
     suCount: asNumber(raw.suCount, base.suCount),
     suBaselineOverride: asString(
       raw.suBaselineOverride,
@@ -150,6 +154,21 @@ export function normalizeSiteBod(
     artifactBinaryBase64: asString(raw.artifactBinaryBase64, ''),
     artifactMimeType: asString(raw.artifactMimeType, ''),
   };
+
+  const platform = migrateSitePlatform({
+    ...raw,
+    gpuFamily: site.gpuFamily,
+    suCount: site.suCount,
+    coolingMode: site.coolingMode,
+    eastWest: raw.eastWest,
+  });
+  site.gpuRail = platform.gpuRail;
+  site.hgxNodeCount = platform.hgxNodeCount;
+  site.nvl72RackCount = platform.nvl72RackCount;
+  site.gpuCount = platform.gpuCount;
+  site.gpuCountKept = platform.gpuCountKept;
+  site.eastWestFabric = platform.eastWestFabric;
+  site.racks = platform.racks;
 
   if (typeof raw.id === 'string' && raw.id) {
     site.id = raw.id;

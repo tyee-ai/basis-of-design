@@ -1,14 +1,13 @@
 import { blankSiteBod } from '../data/seed';
+import { migrateSitePlatform } from './gpuPlatform';
 import type {
   BodStatus,
   CduTopology,
   CoolingMode,
-  GpuRail,
+  SiteGpuRail,
   SiteBod,
 } from '../types/models';
 import type { ParseImportResult, ParsedSiteImport } from './siteBodImport';
-
-const GPU_RAILS: GpuRail[] = ['Rack Server / HGX', 'Rack Scale (NVL72)'];
 const COOLING_MODES: CoolingMode[] = ['liquid', 'air', 'hybrid', 'rdhx'];
 const CDU_TOPOLOGIES: CduTopology[] = [
   'in-rack',
@@ -180,11 +179,11 @@ function parseCdu(raw: string | undefined): CduTopology | undefined {
   return pickEnumLoose(raw, CDU_TOPOLOGIES);
 }
 
-function parseRail(raw: string | undefined): GpuRail | undefined {
+function parseRail(raw: string | undefined): SiteGpuRail | undefined {
   if (!raw) return undefined;
-  if (/nvl\s*72|rack\s*scale/i.test(raw)) return 'Rack Scale (NVL72)';
-  if (/hgx|rack\s*server/i.test(raw)) return 'Rack Server / HGX';
-  return pickEnumLoose(raw, GPU_RAILS);
+  if (/nvl\s*72|rack\s*scale/i.test(raw)) return 'Rack Scale / NVL72';
+  if (/nvl\s*8|hgx|rack\s*server/i.test(raw)) return 'HGX / NVL8 rack server';
+  return undefined;
 }
 
 function parseStatus(raw: string | undefined): BodStatus | undefined {
@@ -410,6 +409,21 @@ export function parseSiteBodFromDocument(
   if (site.siteCode === 'TBD' || site.location === 'TBD') {
     warnings.push('Placeholder TBD used for missing required identity — edit after import.');
   }
+
+  const platform = migrateSitePlatform({
+    gpuFamily: site.gpuFamily,
+    gpuRail: site.gpuRail,
+    suCount: site.suCount,
+    coolingMode: site.coolingMode,
+    eastWest: site.eastWest,
+  });
+  site.gpuRail = platform.gpuRail;
+  site.hgxNodeCount = platform.hgxNodeCount;
+  site.nvl72RackCount = platform.nvl72RackCount;
+  site.gpuCount = platform.gpuCount;
+  site.gpuCountKept = platform.gpuCountKept;
+  site.eastWestFabric = platform.eastWestFabric;
+  site.racks = platform.racks;
 
   return {
     items: [

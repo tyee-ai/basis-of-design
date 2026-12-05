@@ -1,6 +1,33 @@
 /** Domain models. Site BoDs are stored on the server; standards and templates stay in the browser. */
 
+/** Canonical SU-table rail. Do not rename these or invent new SU sizes. */
 export type GpuRail = 'Rack Server / HGX' | 'Rack Scale (NVL72)';
+
+/** Rail stored on a site. Set by GPU family, not typed. */
+export type SiteGpuRail = 'HGX / NVL8 rack server' | 'Rack Scale / NVL72';
+
+/** East-West fabric. Empty until a record selects one. */
+export type EastWestFabric = 'InfiniBand' | 'RoCEv2' | '';
+
+/** Physical rack standard on a Racks line. Empty until selected. */
+export type RackStandard = '19" rack' | 'OCP v3 rack' | '';
+
+/** Cooling choice on the Racks section. Empty when an older mode does not map. */
+export type RackCooling = 'liquid' | 'hybrid' | 'air' | '';
+
+export interface RackLine {
+  quantity: number;
+  standard: RackStandard;
+}
+
+export interface SiteRackPlan {
+  gpu: RackLine;
+  cpu: RackLine;
+  storage: RackLine;
+  edge: RackLine;
+  demarc: RackLine;
+  cooling: RackCooling;
+}
 
 export type CoolingMode = 'liquid' | 'air' | 'hybrid' | 'rdhx';
 
@@ -206,7 +233,29 @@ export interface SiteBod {
   location: string;
   powerBudgetMw: number;
   gpuFamily: string;
-  gpuRail: GpuRail;
+  /** Follows the GPU family. Not typed separately. */
+  gpuRail: SiteGpuRail;
+  /**
+   * HGX node count. GPU count is this × 8 for HGX families.
+   * Null when the record has no node count (including a kept legacy GPU count).
+   */
+  hgxNodeCount: number | null;
+  /**
+   * NVL72 rack count. GPU count is this × 72 for Rack Scale families.
+   * Null when the record has no rack count.
+   */
+  nvl72RackCount: number | null;
+  /**
+   * Calculated GPU count, or a legacy count that did not divide evenly
+   * into nodes (× 8) or racks (× 72).
+   */
+  gpuCount: number | null;
+  /** True when gpuCount is a kept legacy value and must stay visible. */
+  gpuCountKept: boolean;
+  /** One East-West selection. Empty on records that have not chosen yet. */
+  eastWestFabric: EastWestFabric;
+  /** Rack quantities, standards, and the racks-section cooling choice. */
+  racks: SiteRackPlan;
   suCount: number;
   suBaselineOverride?: string;
   northSouth: NetworkSwitchPlan;

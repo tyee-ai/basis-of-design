@@ -7,6 +7,7 @@ import {
   emptyRackMatrix,
 } from '../data/seed';
 import { evaluateSite } from '../lib/engineering';
+import { migrateSitePlatform } from '../lib/gpuPlatform';
 import { migrateStatus } from '../lib/revision';
 import type {
   AppStore,
@@ -168,8 +169,61 @@ function migrateSiteBods(siteBods: SiteBod[]): SiteBod[] {
     const approvedBy = textField(s.approvedBy);
     const approvedAt = textField(s.approvedAt);
     const approved = status === 'approved' && approvedBy && approvedAt;
+    const platform = migrateSitePlatform(s);
+    const coolingMode = (['liquid', 'air', 'hybrid', 'rdhx'] as const).includes(
+      s.coolingMode,
+    )
+      ? s.coolingMode
+      : 'liquid';
+    const cduTopology = (
+      ['in-rack', 'end-of-row', 'perimeter', 'none (air-only)'] as const
+    ).includes(s.cduTopology)
+      ? s.cduTopology
+      : 'end-of-row';
     return {
       ...s,
+      ...platform,
+      name: textField(s.name),
+      templateId: textField(s.templateId),
+      siteCode: textField(s.siteCode),
+      location: textField(s.location),
+      gpuFamily: textField(s.gpuFamily),
+      powerBudgetMw:
+        typeof s.powerBudgetMw === 'number' && Number.isFinite(s.powerBudgetMw)
+          ? s.powerBudgetMw
+          : 0,
+      suCount: typeof s.suCount === 'number' && Number.isFinite(s.suCount) ? s.suCount : 0,
+      suBaselineOverride: textField(s.suBaselineOverride),
+      coolant: textField(s.coolant),
+      notes: textField(s.notes),
+      coolingMode,
+      cduTopology,
+      cpu: {
+        nodeCount:
+          typeof s.cpu?.nodeCount === 'number' && Number.isFinite(s.cpu.nodeCount)
+            ? s.cpu.nodeCount
+            : 0,
+        rackCount:
+          typeof s.cpu?.rackCount === 'number' && Number.isFinite(s.cpu.rackCount)
+            ? s.cpu.rackCount
+            : 0,
+        notes: textField(s.cpu?.notes),
+      },
+      storage: {
+        nodeCount:
+          typeof s.storage?.nodeCount === 'number' && Number.isFinite(s.storage.nodeCount)
+            ? s.storage.nodeCount
+            : 0,
+        capacityPb:
+          typeof s.storage?.capacityPb === 'number' && Number.isFinite(s.storage.capacityPb)
+            ? s.storage.capacityPb
+            : 0,
+        rackCount:
+          typeof s.storage?.rackCount === 'number' && Number.isFinite(s.storage.rackCount)
+            ? s.storage.rackCount
+            : 0,
+        notes: textField(s.storage?.notes),
+      },
       northSouth: migrateSwitchPlan(s.northSouth),
       eastWest: migrateSwitchPlan(s.eastWest),
       management: migrateSwitchPlan(s.management),

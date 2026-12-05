@@ -1,9 +1,9 @@
 import { defaultCatalog } from '../data/catalog';
 import { defaultStandards } from '../data/seed';
+import { canonicalRailFor, gpuMath } from './gpuPlatform';
 import type {
   CatalogItem,
   CatalogQuantitySource,
-  GpuRail,
   NetworkSwitchPlan,
   ProjectStandards,
   SiteBod,
@@ -53,6 +53,10 @@ function count(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : 0;
 }
 
+function text(value: unknown): string {
+  return typeof value === 'string' ? value : '';
+}
+
 function planeCount(plan: NetworkSwitchPlan | undefined, key: keyof NetworkSwitchPlan): number {
   if (!plan) return 0;
   return count(plan[key]);
@@ -63,13 +67,15 @@ export function canonicalBaselines(): SuBaseline[] {
   return defaultStandards().suBaselines;
 }
 
-export function matchCanonical(family: string, rail: GpuRail): SuBaseline | undefined {
+export function matchCanonical(family: string, rail: string): SuBaseline | undefined {
   const fam = family.toLowerCase().split('/')[0].trim();
   if (!fam) return undefined;
+  const canon = canonicalRailFor(family, rail);
   const all = canonicalBaselines();
   return (
-    all.find((b) => b.rail === rail && b.family.toLowerCase().includes(fam)) ??
-    all.find((b) => b.family.toLowerCase().includes(fam))
+    (canon
+      ? all.find((b) => b.rail === canon && b.family.toLowerCase().includes(fam))
+      : undefined) ?? all.find((b) => b.family.toLowerCase().includes(fam))
   );
 }
 
@@ -93,20 +99,21 @@ function baselineText(row: SuBaseline): string {
 export function deriveDesign(site: SiteBod): DesignNumbers {
   const baseline = matchCanonical(site.gpuFamily, site.gpuRail) ?? null;
   const su = count(site.suCount);
-  const gpuCount = baseline ? su * baseline.gpusPerSu : null;
-  const gpuNodes = baseline?.nodesPerSu != null ? su * baseline.nodesPerSu : null;
-  const gpuRacks = baseline?.racksPerSu != null ? su * baseline.racksPerSu : null;
-  let basisNote: string;
-  if (baseline) {
+  const math = gpuMath({
+    gpuFamily: site.gpuFamily,
+    gpuRail: site.gpuRail,
+    hgxNodeCount: typeof site.hgxNodeCount === 'number' ? site.hgxNodeCount : null,
+    nvl72RackCount: typeof site.nvl72RackCount === 'number' ? site.nvl72RackCount : null,
+    gpuCount: typeof site.gpuCount === 'number' ? site.gpuCount : null,
+    gpuCountKept: site.gpuCountKept === true,
+  });
+  const gpuCount = math.gpuCount;
+  const gpuNodes = math.gpuNodes;
+  const gpuRacks = math.gpuRacks;
+  let basisNote = math.basisNote;
+  if (!math.kept && gpuCount == null && (site.suBaselineOverride ?? '').trim() && !baseline) {
     basisNote =
-      baseline.nodesPerSu != null
-        ? `${su} SU × ${baseline.gpusPerSu} GPUs and ${baseline.nodesPerSu} nodes per SU (${baseline.family}). Rack count is not part of this baseline.`
-        : `${su} SU × ${baseline.gpusPerSu} GPUs and ${baseline.racksPerSu} racks per SU (${baseline.family}).`;
-  } else if ((site.suBaselineOverride ?? '').trim()) {
-    basisNote =
-      'A foundation override is recorded. GPU count stays blank because this family has no canonical SU size.';
-  } else {
-    basisNote = 'No canonical SU baseline matches this GPU family and rail.';
+      'A foundation override is recorded. Enter an HGX node count or an NVL72 rack count. GPU count is nodes × 8 or racks × 72.';
   }
 
   const nsLeaf = planeCount(site.northSouth, 'leafCount');
@@ -220,6 +227,16 @@ export function evaluateSite(
   catalog: CatalogItem[],
 ): Evaluation {
   const design = deriveDesign(site);
+  const siteCode = text(site.siteCode);
+  const location = text(site.location);
+  const gpuFamily = text(site.gpuFamily);
+  const sla = text(site.sla);
+  const coolant = text(site.coolant);
+  const cpuNodes = count(site.cpu?.nodeCount);
+  const cpuRacks = count(site.cpu?.rackCount);
+  const storageNodes = count(site.storage?.nodeCount);
+  const storageRacks = count(site.storage?.rackCount);
+  const storagePb = count(site.storage?.capacityPb);
   const coolingNeedsFluid =
     site.coolingMode === 'liquid' ||
     site.coolingMode === 'hybrid' ||
@@ -233,17 +250,17 @@ export function evaluateSite(
     check(
       'site',
       'Site',
-      Boolean(site.siteCode.trim() && site.location.trim()),
-      site.siteCode.trim() && site.location.trim()
-        ? `${site.siteCode.trim()} · ${site.location.trim()}`
+      Boolean(siteCode.trim() && location.trim()),
+      siteCode.trim() && location.trim()
+        ? `${siteCode.trim()} · ${location.trim()}`
         : 'Site code and location are both required.',
     ),
     check(
       'platform',
       'Platform',
-      Boolean(site.gpuFamily.trim() && site.gpuRail),
-      site.gpuFamily.trim()
-        ? `${site.gpuFamily.trim()} · ${site.gpuRail}`
+      Boolean(gpuFamily.trim() && site.gpuRail),
+      gpuFamily.trim()
+        ? `${gpuFamily.trim()} · ${site.gpuRail}`
         : 'GPU family and rail are required.',
     ),
     check(
@@ -257,18 +274,18 @@ export function evaluateSite(
     check(
       'capacity-storage',
       'Capacity — storage',
-      site.storage.nodeCount <= 0 || site.storage.capacityPb > 0,
-      site.storage.nodeCount <= 0
+      storageNodes <= 0 || storagePb > 0,
+      storageNodes <= 0
         ? 'No storage nodes, so storage capacity is not required.'
-        : site.storage.capacityPb > 0
-          ? `${site.storage.capacityPb} PB`
+        : storagePb > 0
+          ? `${storagePb} PB`
           : 'Storage capacity is required when storage nodes are set.',
     ),
     check(
       'sla',
       'SLA',
-      Boolean(site.sla.trim()),
-      site.sla.trim() ? site.sla.trim() : 'SLA is required.',
+      Boolean(sla.trim()),
+      sla.trim() ? sla.trim() : 'SLA is required.',
     ),
     check(
       'su-count',
@@ -289,12 +306,10 @@ export function evaluateSite(
     check(
       'gpu-count',
       'GPU count',
-      design.gpuCount != null ? design.gpuCount > 0 : Boolean((site.suBaselineOverride ?? '').trim()),
-      design.gpuCount != null
+      design.gpuCount != null && design.gpuCount > 0,
+      design.gpuCount != null && design.gpuCount > 0
         ? `${design.gpuCount} GPUs. ${design.basisNote}`
-        : (site.suBaselineOverride ?? '').trim()
-          ? design.basisNote
-          : design.basisNote,
+        : design.basisNote,
     ),
     check(
       'su-standards',
@@ -305,11 +320,11 @@ export function evaluateSite(
     check(
       'coolant',
       'Coolant',
-      !coolingNeedsFluid || Boolean(site.coolant.trim()),
+      !coolingNeedsFluid || Boolean(coolant.trim()),
       !coolingNeedsFluid
         ? 'Air cooling does not require a coolant.'
-        : site.coolant.trim()
-          ? site.coolant.trim()
+        : coolant.trim()
+          ? coolant.trim()
           : 'Coolant is required for liquid, hybrid, and RDHX.',
     ),
     check(
@@ -349,21 +364,21 @@ export function evaluateSite(
     check(
       'cpu-racks',
       'CPU racks',
-      site.cpu.nodeCount <= 0 || site.cpu.rackCount >= 1,
-      site.cpu.nodeCount <= 0
+      cpuNodes <= 0 || cpuRacks >= 1,
+      cpuNodes <= 0
         ? 'No CPU nodes.'
-        : site.cpu.rackCount >= 1
-          ? `${site.cpu.rackCount} racks for ${site.cpu.nodeCount} nodes`
+        : cpuRacks >= 1
+          ? `${cpuRacks} racks for ${cpuNodes} nodes`
           : 'CPU racks are required when CPU nodes are set.',
     ),
     check(
       'storage-racks',
       'Storage racks',
-      site.storage.nodeCount <= 0 || site.storage.rackCount >= 1,
-      site.storage.nodeCount <= 0
+      storageNodes <= 0 || storageRacks >= 1,
+      storageNodes <= 0
         ? 'No storage nodes.'
-        : site.storage.rackCount >= 1
-          ? `${site.storage.rackCount} racks for ${site.storage.nodeCount} nodes`
+        : storageRacks >= 1
+          ? `${storageRacks} racks for ${storageNodes} nodes`
           : 'Storage racks are required when storage nodes are set.',
     ),
     check(

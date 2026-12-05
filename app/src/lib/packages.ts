@@ -236,6 +236,19 @@ function facilityPackage(
           headers: ['Role', 'Racks', 'Nodes or devices', 'Basis'],
           rows: spaceRows(site, design),
         },
+        {
+          kind: 'p',
+          text: `Racks section cooling is ${site.racks?.cooling || 'not selected'}.`,
+        },
+        {
+          kind: 'table',
+          headers: ['Line', 'Quantity', 'Standard'],
+          rows: (['gpu', 'cpu', 'storage', 'edge', 'demarc'] as const).map((key) => {
+            const line = site.racks?.[key];
+            const label = key === 'gpu' ? 'GPU' : key === 'cpu' ? 'CPU' : key[0].toUpperCase() + key.slice(1);
+            return [label, String(line?.quantity ?? 0), line?.standard || '—'];
+          }),
+        },
         ...rackNotes.map((text) => ({ kind: 'p' as const, text })),
       ],
     },
@@ -332,10 +345,15 @@ function networkPackage(site: SiteBod, standards: ProjectStandards, design: Desi
     `${list[1].title}: ${design.ewLeaf} leaves, ${design.ewSpine} spines, ${design.ewSuperSpine} super spines. ${list[1].role}.`,
     `${list[2].title}: ${design.mgmtLeaf} leaves, ${design.mgmtSpine} spines, ${design.mgmtSuperSpine} super spines. ${list[2].role}.`,
     design.gpuNodes != null
-      ? `North-South access count follows ${design.gpuNodes} GPU nodes from the SU baseline, plus ${site.cpu.nodeCount} CPU nodes and ${site.storage.nodeCount} storage nodes.`
+      ? `North-South access count follows ${design.gpuNodes} HGX nodes (${design.gpuCount ?? 0} GPUs, nodes × 8), plus ${site.cpu.nodeCount} CPU nodes and ${site.storage.nodeCount} storage nodes.`
       : design.gpuRacks != null
-        ? `North-South access count follows ${design.gpuRacks} GPU racks from the SU baseline, plus ${site.cpu.rackCount} CPU racks and ${site.storage.rackCount} storage racks.`
-        : 'GPU access count is not derived until a canonical SU baseline matches.',
+        ? `North-South access count follows ${design.gpuRacks} NVL72 racks (${design.gpuCount ?? 0} GPUs, racks × 72), plus ${site.cpu.rackCount} CPU racks and ${site.storage.rackCount} storage racks.`
+        : design.gpuCount != null
+          ? `GPU count is ${design.gpuCount}. ${design.basisNote}`
+          : 'GPU count is not calculated until an HGX node count or an NVL72 rack count is entered.',
+    site.eastWestFabric
+      ? `East-West fabric: ${site.eastWestFabric}.`
+      : 'East-West fabric is not selected.',
   ];
 
   const subnetSections: PackageSection[] = list.map((plane) => ({
@@ -512,7 +530,7 @@ function procurementPackage(
       blocks: [
         {
           kind: 'p',
-          text: 'Quantities come from the site record and the canonical SU baseline. Part numbers come from the equipment catalog. Rows with quantity 0 are omitted. A blank quantity means that SU baseline does not count that unit, so no number was invented.',
+          text: 'Quantities come from the site record. GPU count is HGX nodes × 8 or NVL72 racks × 72. SU baselines stay the canonical sizes. Part numbers come from the equipment catalog. Rows with quantity 0 are omitted. A blank quantity means that count is not part of this family, so no number was invented.',
         },
         {
           kind: 'table',

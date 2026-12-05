@@ -24,17 +24,18 @@ import {
   parseSiteBodImportJson,
   type ParsedSiteImport,
 } from '../lib/siteBodImport';
+import { siteRailForFamily } from '../lib/gpuPlatform';
 import type {
   BodStatus,
   CduTopology,
   CoolingMode,
-  GpuRail,
+  SiteGpuRail,
 } from '../types/models';
 import type { ImportSiteMode } from '../storage/repository';
 
 const STATUSES: BodStatus[] = ['draft', 'issued', 'approved'];
 
-const RAILS: GpuRail[] = ['Rack Server / HGX', 'Rack Scale (NVL72)'];
+const RAILS: SiteGpuRail[] = ['HGX / NVL8 rack server', 'Rack Scale / NVL72'];
 
 type Mode = 'import' | 'register';
 
@@ -750,7 +751,15 @@ export function ImportSiteBod() {
                 <input
                   id="gpuFamily"
                   value={form.gpuFamily}
-                  onChange={(e) => setField('gpuFamily', e.target.value)}
+                  onChange={(e) => {
+                    const gpuFamily = e.target.value;
+                    const rail = siteRailForFamily(gpuFamily);
+                    setForm((f) => ({
+                      ...f,
+                      gpuFamily,
+                      gpuRail: rail ?? f.gpuRail,
+                    }));
+                  }}
                   list="gpu-families-import"
                 />
                 <datalist id="gpu-families-import">
@@ -768,7 +777,7 @@ export function ImportSiteBod() {
                   id="rail"
                   value={form.gpuRail}
                   onChange={(e) =>
-                    setField('gpuRail', e.target.value as GpuRail)
+                    setField('gpuRail', e.target.value as SiteGpuRail)
                   }
                 >
                   {RAILS.map((r) => (

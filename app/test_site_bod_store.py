@@ -226,6 +226,149 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(again["items"][0]["quantitySource"], "gpuNodes")
 
 
+    def test_partial_record_still_opens(self) -> None:
+        saved = self.store.upsert(
+            "bod-partial",
+            {"name": "Partial", "gpuFamily": "B300", "suCount": 1},
+            artifact=None,
+            rack=None,
+        )
+        site = saved["siteBod"]
+        self.assertEqual(site["coolant"], "")
+        self.assertEqual(site["sla"], "")
+        self.assertEqual(site["cpu"]["nodeCount"], 0)
+        self.assertEqual(site["storage"]["nodeCount"], 0)
+        self.assertEqual(site["northSouth"]["leafCount"], 0)
+        self.assertEqual(site["hgxNodeCount"], 72)
+        self.assertEqual(site["gpuCount"], 576)
+        self.assertEqual(site["id"], "bod-partial")
+
+    def test_legacy_hgx_count_becomes_nodes(self) -> None:
+        saved = self.store.upsert(
+            "bod-legacy-b300",
+            {
+                "name": "Legacy",
+                "siteCode": "YVR1",
+                "gpuFamily": "B300",
+                "gpuRail": "Rack Server / HGX",
+                "suCount": 1,
+                "coolingMode": "liquid",
+                "eastWest": {"type": "InfiniBand", "leafCount": 1},
+            },
+            artifact=None,
+            rack=None,
+        )
+        site = saved["siteBod"]
+        self.assertEqual(site["gpuRail"], "HGX / NVL8 rack server")
+        self.assertEqual(site["hgxNodeCount"], 72)
+        self.assertEqual(site["gpuCount"], 576)
+        self.assertFalse(site["gpuCountKept"])
+        self.assertEqual(site["eastWestFabric"], "InfiniBand")
+        self.assertEqual(site["racks"]["cooling"], "liquid")
+        self.assertEqual(site["racks"]["gpu"]["quantity"], 0)
+
+    def test_legacy_rack_scale_count_becomes_racks(self) -> None:
+        saved = self.store.upsert(
+            "bod-legacy-gb300",
+            {
+                "name": "Scale",
+                "gpuFamily": "GB300",
+                "gpuRail": "Rack Scale (NVL72)",
+                "suCount": 1,
+            },
+            artifact=None,
+            rack=None,
+        )
+        site = saved["siteBod"]
+        self.assertEqual(site["gpuRail"], "Rack Scale / NVL72")
+        self.assertEqual(site["nvl72RackCount"], 16)
+        self.assertEqual(site["gpuCount"], 1152)
+        self.assertEqual(site["hgxNodeCount"], 0)
+
+    def test_undivided_gpu_count_stays_visible(self) -> None:
+        saved = self.store.upsert(
+            "bod-odd-gpu",
+            {
+                "name": "Odd",
+                "gpuFamily": "B300",
+                "gpuRail": "Rack Server / HGX",
+                "gpuCount": 100,
+                "suCount": 1,
+            },
+            artifact=None,
+            rack=None,
+        )
+        site = saved["siteBod"]
+        self.assertEqual(site["gpuCount"], 100)
+        self.assertTrue(site["gpuCountKept"])
+        self.assertIsNone(site["hgxNodeCount"])
+        self.assertEqual([row["id"] for row in self.store.snapshot()["siteBods"]], ["bod-odd-gpu"])
+
+    def test_explicit_empty_fabric_is_not_guessed(self) -> None:
+        saved = self.store.upsert(
+            "bod-fabric-blank",
+            {
+                "name": "Blank fabric",
+                "eastWestFabric": "",
+                "eastWest": {"notes": "was InfiniBand once"},
+            },
+            artifact=None,
+            rack=None,
+        )
+        self.assertEqual(saved["siteBod"]["eastWestFabric"], "")
+
+    def test_rdhx_record_opens_without_a_rack_cooling(self) -> None:
+        saved = self.store.upsert(
+            "bod-rdhx",
+            {"name": "RDHX", "coolingMode": "rdhx", "gpuFamily": "H100", "suCount": 1},
+            artifact=None,
+            rack=None,
+        )
+        site = saved["siteBod"]
+        self.assertEqual(site["racks"]["cooling"], "")
+        self.assertEqual(site["hgxNodeCount"], 32)
+        self.assertEqual(site["gpuCount"], 256)
+        self.assertIn("bod-rdhx", [row["id"] for row in self.store.snapshot()["siteBods"]])
+
+    def test_new_fields_persist_and_docx_bytes_stay(self) -> None:
+        site_id = "bod-new-fields"
+        self.store.upsert(
+            site_id,
+            {
+                "name": "New",
+                "gpuFamily": "B300",
+                "hgxNodeCount": 72,
+                "nvl72RackCount": 0,
+                "gpuCountKept": False,
+                "eastWestFabric": "RoCEv2",
+                "racks": {
+                    "gpu": {"quantity": 4, "standard": '19" rack'},
+                    "cpu": {"quantity": 2, "standard": "OCP v3 rack"},
+                    "storage": {"quantity": 1, "standard": '19" rack'},
+                    "edge": {"quantity": 1, "standard": "OCP v3 rack"},
+                    "demarc": {"quantity": 1, "standard": '19" rack'},
+                    "cooling": "hybrid",
+                },
+                "artifactFileName": "keep.docx",
+                "artifactBinaryBase64": base64.b64encode(DOCX).decode("ascii"),
+            },
+            artifact=base64.b64encode(DOCX).decode("ascii"),
+            rack=None,
+        )
+        folder = Path(self.tmp.name) / "site-bods" / site_id
+        self.assertEqual((folder / "artifact").read_bytes(), DOCX)
+        record = json.loads((folder / "record.json").read_text(encoding="utf-8"))
+        self.assertNotIn("artifactBinaryBase64", record)
+        self.assertEqual(record["hgxNodeCount"], 72)
+        self.assertEqual(record["gpuCount"], 576)
+        self.assertEqual(record["gpuRail"], "HGX / NVL8 rack server")
+        self.assertEqual(record["eastWestFabric"], "RoCEv2")
+        self.assertEqual(record["racks"]["gpu"]["quantity"], 4)
+        self.assertEqual(record["racks"]["gpu"]["standard"], '19" rack')
+        self.assertEqual(record["racks"]["cooling"], "hybrid")
+        self.assertEqual(record["racks"]["cpu"]["standard"], "OCP v3 rack")
+
+
 class ApiTests(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()

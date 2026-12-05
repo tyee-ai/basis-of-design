@@ -3,8 +3,15 @@ import type { FormEvent } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { blankSiteBod } from '../data/seed';
 import { useAppStore, useSiteSync, useStoreActions } from '../hooks/useStore';
+import { FormPanel } from '../components/FormPanel';
 import { SwitchPlanFields } from '../components/SwitchPlanFields';
 import { Toast } from '../components/Toast';
+import {
+  GPU_FAMILIES,
+  familyKind,
+  kindFromRail,
+  siteRailForFamily,
+} from '../lib/gpuPlatform';
 import {
   CDU_TOPOLOGIES,
   COOLING_MODES,
@@ -23,11 +30,21 @@ import {
   REVISION_LABEL,
   type CduTopology,
   type CoolingMode,
-  type GpuRail,
+  type RackCooling,
+  type RackStandard,
   type SiteBod,
 } from '../types/models';
 
-const RAILS: GpuRail[] = ['Rack Server / HGX', 'Rack Scale (NVL72)'];
+const RACK_LINES = [
+  ['gpu', 'GPU racks'],
+  ['cpu', 'CPU racks'],
+  ['storage', 'Storage racks'],
+  ['edge', 'Edge racks'],
+  ['demarc', 'Demarc racks'],
+] as const;
+
+const RACK_STANDARDS: RackStandard[] = ['19" rack', 'OCP v3 rack'];
+const RACK_COOLINGS: RackCooling[] = ['liquid', 'hybrid', 'air'];
 
 function siteFields(
   site: SiteBod,
@@ -40,6 +57,19 @@ function siteFields(
     powerBudgetMw: site.powerBudgetMw,
     gpuFamily: site.gpuFamily,
     gpuRail: site.gpuRail,
+    hgxNodeCount: site.hgxNodeCount,
+    nvl72RackCount: site.nvl72RackCount,
+    gpuCount: site.gpuCount,
+    gpuCountKept: site.gpuCountKept,
+    eastWestFabric: site.eastWestFabric,
+    racks: {
+      gpu: { ...site.racks.gpu },
+      cpu: { ...site.racks.cpu },
+      storage: { ...site.racks.storage },
+      edge: { ...site.racks.edge },
+      demarc: { ...site.racks.demarc },
+      cooling: site.racks.cooling,
+    },
     suCount: site.suCount,
     suBaselineOverride: site.suBaselineOverride,
     northSouth: { ...site.northSouth },
@@ -131,6 +161,31 @@ function SiteBodEditor() {
     setForm((f) => ({ ...f, [key]: value }));
   }
 
+  const platformKind = familyKind(form.gpuFamily) ?? kindFromRail(form.gpuRail);
+  const rackScale = platformKind === 'rack';
+  const familyChoices = [...GPU_FAMILIES] as string[];
+  if (form.gpuFamily && !familyChoices.includes(form.gpuFamily)) {
+    familyChoices.push(form.gpuFamily);
+  }
+
+  function setFamily(gpuFamily: string) {
+    const rail = siteRailForFamily(gpuFamily);
+    setForm((f) => ({
+      ...f,
+      gpuFamily,
+      gpuRail: rail ?? f.gpuRail,
+    }));
+  }
+
+  function setGpuUnits(key: 'hgxNodeCount' | 'nvl72RackCount', raw: string) {
+    const parsed = raw.trim() === '' ? null : Number(raw);
+    setForm((f) => ({
+      ...f,
+      [key]: parsed == null || !Number.isFinite(parsed) ? null : Math.trunc(parsed),
+      gpuCountKept: false,
+    }));
+  }
+
   async function persist(
     patch: Partial<Omit<SiteBod, 'id' | 'createdAt' | 'updatedAt'>> = {},
   ) {
@@ -198,7 +253,7 @@ function SiteBodEditor() {
         <div>
           <h1>{existing ? 'Edit site BoD' : 'Create site BoD'}</h1>
           <p className="lede">
-            Requirements, engineering checks, and the Master Basis of Design.
+            Site information, engineering checks, and the Master Basis of Design.
             Facility, network, deployment, and procurement packages open from
             the saved record.
           </p>
@@ -243,17 +298,14 @@ function SiteBodEditor() {
       </div>
 
       <form className="stack" onSubmit={onSubmit}>
-        <div className="panel">
-          <h2>Requirements</h2>
+        <FormPanel id="panel-site-information" title="Site Information">
           <p className="panel-meta">
-            Structured intake for GPU count, platform, site, capacity, and SLA.
-            Site, platform, and capacity reuse the fields already on this BoD.
-            GPU count is calculated from the SU count and the canonical
-            baseline. The brief is the one unstructured input.
+            Site code, location, capacity, platform, and SLA. The GPU rail
+            follows the family. GPU count is calculated under Scalable units.
           </p>
           <div className="grid-3">
             <div className="field">
-              <label htmlFor="siteCode">Site</label>
+              <label htmlFor="siteCode">Site Code</label>
               <input
                 id="siteCode"
                 value={form.siteCode}
@@ -272,36 +324,7 @@ function SiteBodEditor() {
                 required
               />
             </div>
-            <div className="field">
-              <label htmlFor="gpuFamily">Platform — GPU family</label>
-              <input
-                id="gpuFamily"
-                value={form.gpuFamily}
-                onChange={(e) => set('gpuFamily', e.target.value)}
-                list="gpu-families"
-                required
-              />
-              <datalist id="gpu-families">
-                {store.standards.suBaselines.map((b) => (
-                  <option key={b.family} value={b.family.split('/')[0].trim()} />
-                ))}
-              </datalist>
-            </div>
-            <div className="field">
-              <label htmlFor="rail">Platform — GPU rail</label>
-              <select
-                id="rail"
-                value={form.gpuRail}
-                onChange={(e) => set('gpuRail', e.target.value as GpuRail)}
-              >
-                {RAILS.map((r) => (
-                  <option key={r} value={r}>
-                    {r}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="field">
+            <div className="field span-3">
               <label htmlFor="power">Capacity — power (MW)</label>
               <input
                 id="power"
@@ -313,6 +336,30 @@ function SiteBodEditor() {
                   set('powerBudgetMw', Number(e.target.value) || 0)
                 }
               />
+            </div>
+            <div className="field">
+              <label htmlFor="gpuFamily">Platform — GPU family</label>
+              <select
+                id="gpuFamily"
+                value={form.gpuFamily}
+                onChange={(e) => setFamily(e.target.value)}
+                required
+              >
+                {familyChoices.map((family) => (
+                  <option key={family} value={family}>
+                    {family}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="field span-2">
+              <div className="field-label" id="rail-label">
+                Platform — GPU rail
+              </div>
+              <div id="rail" className="derived" aria-labelledby="rail-label">
+                <strong>{form.gpuRail}</strong>
+                <span>Set by the GPU family.</span>
+              </div>
             </div>
             <div className="field">
               <label htmlFor="storCap">Capacity — storage (PB)</label>
@@ -340,17 +387,6 @@ function SiteBodEditor() {
               />
             </div>
             <div className="field span-3">
-              <label htmlFor="gpuCount">GPU count</label>
-              <div id="gpuCount" className="derived" aria-live="polite">
-                <strong>
-                  {evaluation.design.gpuCount == null
-                    ? '—'
-                    : evaluation.design.gpuCount.toLocaleString('en-US')}
-                </strong>
-                <span>{evaluation.design.basisNote}</span>
-              </div>
-            </div>
-            <div className="field span-3">
               <label htmlFor="notes">Unstructured brief</label>
               <textarea
                 id="notes"
@@ -360,10 +396,9 @@ function SiteBodEditor() {
               />
             </div>
           </div>
-        </div>
+        </FormPanel>
 
-        <div className="panel">
-          <h2>Identity</h2>
+        <FormPanel id="panel-identity" title="Identity">
           <div className="grid-3">
             <div className="field">
               <label htmlFor="template">Template</label>
@@ -391,14 +426,15 @@ function SiteBodEditor() {
               />
             </div>
           </div>
-        </div>
+        </FormPanel>
 
-        <div className="panel">
-          <h2>Scalable units</h2>
+        <FormPanel id="panel-scalable-units" title="Scalable units">
           <p className="panel-meta">
-            SU count is the engineering input. GPU count above multiplies it by
-            the canonical baseline. An override records that foundation
-            departed from that table. It does not invent a new size.
+            SU count stays the scalable-unit input. Baselines stay 32 nodes /
+            256 GPUs, 72 nodes / 576 GPUs, 16 racks / 1152 GPUs, and 14 racks /
+            1008 GPUs. GPU count is HGX nodes × 8 or NVL72 racks × 72. An
+            override records a foundation departure. It does not invent a new
+            size.
           </p>
           <div className="grid-3">
             <div className="field">
@@ -439,7 +475,7 @@ function SiteBodEditor() {
               </div>
             </div>
             <div className="field span-3">
-              <label htmlFor="suOverride">SU baseline override (optional)</label>
+              <label htmlFor="suOverride">SU baseline override</label>
               <input
                 id="suOverride"
                 value={form.suBaselineOverride ?? ''}
@@ -447,11 +483,55 @@ function SiteBodEditor() {
                 placeholder="Only if foundation records an explicit override"
               />
             </div>
+            {rackScale ? (
+              <div className="field">
+                <label htmlFor="nvl72RackCount">NVL72 rack count</label>
+                <input
+                  id="nvl72RackCount"
+                  type="number"
+                  min={0}
+                  step={1}
+                  value={form.nvl72RackCount ?? ''}
+                  onChange={(e) => setGpuUnits('nvl72RackCount', e.target.value)}
+                />
+                <p className="field-hint">GPU count = racks × 72</p>
+              </div>
+            ) : (
+              <div className="field">
+                <label htmlFor="hgxNodeCount">HGX node count</label>
+                <input
+                  id="hgxNodeCount"
+                  type="number"
+                  min={0}
+                  step={1}
+                  value={form.hgxNodeCount ?? ''}
+                  onChange={(e) => setGpuUnits('hgxNodeCount', e.target.value)}
+                />
+                <p className="field-hint">GPU count = nodes × 8</p>
+              </div>
+            )}
+            <div className="field span-2">
+              <div className="field-label" id="gpu-count-label">
+                GPU count
+              </div>
+              <div
+                id="gpuCount"
+                className="derived"
+                aria-live="polite"
+                aria-labelledby="gpu-count-label"
+              >
+                <strong>
+                  {evaluation.design.gpuCount == null
+                    ? '—'
+                    : evaluation.design.gpuCount.toLocaleString('en-US')}
+                </strong>
+                <span>{evaluation.design.basisNote}</span>
+              </div>
+            </div>
           </div>
-        </div>
+        </FormPanel>
 
-        <div className="panel">
-          <h2>Network switches</h2>
+        <FormPanel id="panel-network" title="Network switches">
           <p className="panel-meta">
             North-South, East-West, and management. Leaf / spine / super spine
             counts, manufacturer, and model. The network package reads these
@@ -468,6 +548,8 @@ function SiteBodEditor() {
             title="East-West"
             value={form.eastWest}
             onChange={(eastWest) => set('eastWest', eastWest)}
+            fabric={form.eastWestFabric}
+            onFabricChange={(eastWestFabric) => set('eastWestFabric', eastWestFabric)}
           />
           <SwitchPlanFields
             idPrefix="mgmt"
@@ -475,10 +557,9 @@ function SiteBodEditor() {
             value={form.management}
             onChange={(management) => set('management', management)}
           />
-        </div>
+        </FormPanel>
 
-        <div className="panel">
-          <h2>CPU &amp; storage</h2>
+        <FormPanel id="panel-cpu-storage" title="CPU & storage">
           <div className="grid-3">
             <div className="field">
               <label htmlFor="cpuNodes">CPU nodes</label>
@@ -564,10 +645,77 @@ function SiteBodEditor() {
               />
             </div>
           </div>
-        </div>
+        </FormPanel>
 
-        <div className="panel">
-          <h2>Cooling defaults (this site)</h2>
+        <FormPanel id="panel-racks" title="Racks">
+          <p className="panel-meta">
+            One quantity and one rack standard on each line. Cooling here is
+            liquid, hybrid, or air.
+          </p>
+          {RACK_LINES.map(([key, label]) => (
+            <div className="rack-line" key={key}>
+              <label htmlFor={`rack-${key}-qty`}>{label}</label>
+              <input
+                id={`rack-${key}-qty`}
+                type="number"
+                min={0}
+                step={1}
+                value={form.racks[key].quantity}
+                onChange={(e) => {
+                  const parsed = Number(e.target.value);
+                  const quantity = Number.isFinite(parsed) ? Math.max(0, Math.trunc(parsed)) : 0;
+                  set('racks', {
+                    ...form.racks,
+                    [key]: { ...form.racks[key], quantity },
+                  });
+                }}
+              />
+              <select
+                id={`rack-${key}-standard`}
+                aria-label={`${label} standard`}
+                value={form.racks[key].standard}
+                onChange={(e) =>
+                  set('racks', {
+                    ...form.racks,
+                    [key]: {
+                      ...form.racks[key],
+                      standard: e.target.value as RackStandard,
+                    },
+                  })
+                }
+              >
+                {form.racks[key].standard === '' && <option value="">Select</option>}
+                {RACK_STANDARDS.map((standard) => (
+                  <option key={standard} value={standard}>
+                    {standard}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ))}
+          <div className="field" style={{ maxWidth: '16rem' }}>
+            <label htmlFor="rackCooling">Cooling</label>
+            <select
+              id="rackCooling"
+              value={form.racks.cooling}
+              onChange={(e) =>
+                set('racks', {
+                  ...form.racks,
+                  cooling: e.target.value as RackCooling,
+                })
+              }
+            >
+              {form.racks.cooling === '' && <option value="">Select</option>}
+              {RACK_COOLINGS.map((mode) => (
+                <option key={mode} value={mode}>
+                  {mode}
+                </option>
+              ))}
+            </select>
+          </div>
+        </FormPanel>
+
+        <FormPanel id="panel-cooling" title="Cooling defaults (this site)">
           <p className="panel-meta">
             Modes include RDHX (vendor: {store.standards.cooling.rdhxVendor}).
             CDU vendors —{' '}
@@ -618,10 +766,9 @@ function SiteBodEditor() {
               </select>
             </div>
           </div>
-        </div>
+        </FormPanel>
 
-        <div className="panel">
-          <h2>Existing BoD artifact</h2>
+        <FormPanel id="panel-artifact" title="Existing BoD artifact">
           <p className="panel-meta">
             Optional link, Word (.docx kept as binary), or markdown/text for a
             BoD that already exists outside this form.{' '}
@@ -716,7 +863,7 @@ function SiteBodEditor() {
               )}
             </div>
           )}
-        </div>
+        </FormPanel>
 
         <div className="panel" id="engineering-checks">
           <h2>Engineering checks</h2>
@@ -738,8 +885,7 @@ function SiteBodEditor() {
           </ul>
         </div>
 
-        <div className="panel" id="master-revision">
-          <h2>Master Basis of Design</h2>
+        <FormPanel id="master-revision" title="Master Basis of Design">
           <p className="panel-meta">
             Revision is draft, issued, or approved. Approval records who
             approved it and when. Approval stays closed while any check above
@@ -846,7 +992,7 @@ function SiteBodEditor() {
               </p>
             )}
           </div>
-        </div>
+        </FormPanel>
 
         <div className="actions">
           <button type="submit" className="btn btn-primary" disabled={saving}>
