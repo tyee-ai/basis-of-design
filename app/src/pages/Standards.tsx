@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
-import { useAppStore, useStoreActions } from '../hooks/useStore';
+import { useAppStore, useSiteSync, useStoreActions } from '../hooks/useStore';
 import { Toast } from '../components/Toast';
 import {
   CDU_TOPOLOGIES,
@@ -9,6 +9,7 @@ import {
   FEED_SIDES,
   coolingModeLabel,
 } from '../data/cooling';
+import { blankCatalogItem, QUANTITY_SOURCES } from '../data/catalog';
 import { blankPowerRack } from '../data/seed';
 import {
   STANDARDS_SECTIONS,
@@ -16,6 +17,7 @@ import {
   type StandardsSectionId,
 } from '../nav/config';
 import type {
+  CatalogItem,
   CduTopology,
   CoolingMode,
   FeedSide,
@@ -131,19 +133,28 @@ const SECTION_COPY: Record<
     lede:
       'Voltage, amps, whip length, PDU, PDU connector, power shelf, and power shelf connector for each rack type. Spec fields start empty until this project fills them in.',
   },
+  'equipment-catalog': {
+    title: 'Equipment catalog',
+    lede:
+      'Vendor-neutral parts. Procurement quantities are calculated from the site record and the canonical SU baselines. Part numbers are the ones you edit here, stored on the server.',
+  },
   workflow: {
     title: 'Workflow',
-    lede: 'Canonical BoD workflow note for this project.',
+    lede:
+      'Requirements, engineering checks, then a draft / issued / approved Master Basis of Design.',
   },
 };
 
 export function Standards() {
   const { section } = useParams();
   const store = useAppStore();
+  const sync = useSiteSync();
   const actions = useStoreActions();
   const [form, setForm] = useState<ProjectStandards>(() =>
     structuredClone(store.standards),
   );
+  const [catalogDraft, setCatalogDraft] = useState<CatalogItem[] | null>(null);
+  const catalog = catalogDraft ?? store.catalog;
   const [toast, setToast] = useState<string | null>(null);
 
   if (!section || !isStandardsSectionId(section)) {
@@ -152,8 +163,18 @@ export function Standards() {
 
   const copy = SECTION_COPY[section];
 
-  function onSubmit(e: FormEvent) {
+  async function onSubmit(e: FormEvent) {
     e.preventDefault();
+    if (section === 'equipment-catalog') {
+      try {
+        const saved = await actions.saveCatalog(catalog);
+        setCatalogDraft(saved.map((item) => ({ ...item })));
+        setToast('Equipment catalog saved on the server');
+      } catch (err) {
+        setToast(err instanceof Error ? err.message : 'Could not save the catalog');
+      }
+      return;
+    }
     const saved = actions.saveStandards(form);
     setForm(structuredClone(saved));
     setToast('Standards saved');
@@ -847,6 +868,119 @@ export function Standards() {
           </div>
         )}
 
+        {section === 'equipment-catalog' && (
+          <div className="panel">
+            <div className="section-title" style={{ marginTop: 0 }}>
+              <h2 style={{ margin: 0 }}>Catalog</h2>
+              <button
+                type="button"
+                className="btn"
+                onClick={() =>
+                  setCatalogDraft([...catalog, blankCatalogItem()])
+                }
+              >
+                Add part
+              </button>
+            </div>
+            <p className="panel-meta">
+              Each row is a vendor-neutral part. The quantity basis says which
+              site number fills the procurement package. Saving writes{' '}
+              <span className="mono">equipment-catalog.json</span> next to the
+              site BoDs, so a container recreate keeps it.
+            </p>
+            {!sync.ready && <p>Loading the catalog from the server…</p>}
+            <ul className="power-standards">
+              {catalog.map((row, index) => (
+                <li key={row.id} className="power-rack">
+                  <div className="power-rack-fields">
+                    <div className="field">
+                      <label htmlFor={`cat-role-${row.id}`}>Role</label>
+                      <input
+                        id={`cat-role-${row.id}`}
+                        value={row.role}
+                        onChange={(e) =>
+                          setCatalogDraft(
+                            catalog.map((item, i) =>
+                              i === index ? { ...item, role: e.target.value } : item,
+                            ),
+                          )
+                        }
+                      />
+                    </div>
+                    <div className="field">
+                      <label htmlFor={`cat-part-${row.id}`}>Part number</label>
+                      <input
+                        id={`cat-part-${row.id}`}
+                        value={row.partNumber}
+                        onChange={(e) =>
+                          setCatalogDraft(
+                            catalog.map((item, i) =>
+                              i === index
+                                ? { ...item, partNumber: e.target.value }
+                                : item,
+                            ),
+                          )
+                        }
+                      />
+                    </div>
+                    <div className="field">
+                      <label htmlFor={`cat-src-${row.id}`}>Quantity basis</label>
+                      <select
+                        id={`cat-src-${row.id}`}
+                        value={row.quantitySource}
+                        onChange={(e) =>
+                          setCatalogDraft(
+                            catalog.map((item, i) =>
+                              i === index
+                                ? {
+                                    ...item,
+                                    quantitySource: e.target
+                                      .value as CatalogItem['quantitySource'],
+                                  }
+                                : item,
+                            ),
+                          )
+                        }
+                      >
+                        {QUANTITY_SOURCES.map((source) => (
+                          <option key={source.value} value={source.value}>
+                            {source.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="field">
+                      <label htmlFor={`cat-desc-${row.id}`}>Description</label>
+                      <input
+                        id={`cat-desc-${row.id}`}
+                        value={row.description}
+                        onChange={(e) =>
+                          setCatalogDraft(
+                            catalog.map((item, i) =>
+                              i === index
+                                ? { ...item, description: e.target.value }
+                                : item,
+                            ),
+                          )
+                        }
+                      />
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-danger"
+                    onClick={() =>
+                      setCatalogDraft(catalog.filter((_, i) => i !== index))
+                    }
+                  >
+                    Remove
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
         {section === 'workflow' && (
           <div className="panel">
             <h2>Workflow note</h2>
@@ -861,23 +995,26 @@ export function Standards() {
               />
             </div>
             <p className="panel-meta" style={{ marginTop: '0.75rem' }}>
-              Auth / multi-user sync / ARB automation — out of scope for v1
-              <span className="badge warn" style={{ marginLeft: '0.5rem' }}>
-                Stub
-              </span>
+              The Master Basis of Design is draft, then issued, then approved.
+              Approval records a name and a time. There is no separate sign-in.
+              A site with validation failures cannot be approved.
             </p>
           </div>
         )}
 
         <div className="actions">
           <button type="submit" className="btn btn-primary">
-            Save standards
+            {section === 'equipment-catalog' ? 'Save catalog' : 'Save standards'}
           </button>
           <button
             type="button"
             className="btn btn-ghost"
             onClick={() => {
-              setForm(structuredClone(store.standards));
+              if (section === 'equipment-catalog') {
+                setCatalogDraft(null);
+              } else {
+                setForm(structuredClone(store.standards));
+              }
               setToast('Reverted unsaved edits');
             }}
           >

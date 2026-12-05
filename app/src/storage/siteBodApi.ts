@@ -1,4 +1,4 @@
-import type { RackTypeMatrix, SiteBod } from '../types/models';
+import type { CatalogItem, RackTypeMatrix, SiteBod } from '../types/models';
 
 export interface SiteSnapshot {
   siteBods: SiteBod[];
@@ -16,6 +16,13 @@ const ERRORS: Record<string, string> = {
   body_too_large: 'That site BoD is too large to store on the server.',
   server_error: 'The site BoD server hit an error.',
   bad_site_id: 'That site id cannot be stored on the server.',
+  approval_blocked_by_validation:
+    'This site cannot be approved while validation failures remain.',
+  approval_requires_name: 'Approval needs the name of the person who approved it.',
+  approval_requires_time: 'Approval needs the time it was approved.',
+  approval_requires_validation: 'Approval needs a validation result.',
+  catalog_must_be_list: 'The equipment catalog could not be saved.',
+  catalog_item_invalid: 'An equipment catalog row is missing a part number or quantity.',
 };
 
 async function readBody(res: Response): Promise<Record<string, unknown>> {
@@ -62,6 +69,23 @@ function asSnapshot(body: Record<string, unknown>): SiteSnapshot {
       ? (body.rackMatrices as RackTypeMatrix[])
       : [],
     migrated: typeof body.migrated === 'boolean' ? body.migrated : undefined,
+  };
+}
+
+export async function fetchCatalog(): Promise<{ items: CatalogItem[] }> {
+  const body = await request('/api/equipment-catalog');
+  return {
+    items: Array.isArray(body.items) ? (body.items as CatalogItem[]) : [],
+  };
+}
+
+export async function putCatalog(items: CatalogItem[]): Promise<{ items: CatalogItem[] }> {
+  const body = await request('/api/equipment-catalog', {
+    method: 'PUT',
+    body: JSON.stringify({ items }),
+  });
+  return {
+    items: Array.isArray(body.items) ? (body.items as CatalogItem[]) : [],
   };
 }
 

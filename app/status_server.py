@@ -268,6 +268,12 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as exc:
                 self._site_error(exc)
             return
+        if path == "/api/equipment-catalog":
+            try:
+                self._json(200, get_store().read_catalog())
+            except Exception as exc:
+                self._site_error(exc)
+            return
         self._json(404, {"error": "not_found"})
 
     def do_POST(self) -> None:  # noqa: N802
@@ -306,6 +312,14 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_PUT(self) -> None:  # noqa: N802
         path = urlparse(self.path).path.rstrip("/") or "/"
+        if path == "/api/equipment-catalog":
+            try:
+                body = self._read_json_strict()
+                saved = get_store().write_catalog(body.get("items"))
+                self._json(200, saved)
+            except Exception as exc:
+                self._site_error(exc)
+            return
         rack = _SITE_RACK.match(path)
         if rack:
             try:

@@ -16,15 +16,6 @@ const CDU_TOPOLOGIES: CduTopology[] = [
   'perimeter',
   'none (air-only)',
 ];
-const STATUSES: BodStatus[] = [
-  'Draft',
-  'Planning',
-  'ARB pending',
-  'ARB approved',
-  'Issued for design',
-  'Issued for construction',
-];
-
 const PLACEHOLDER = /\{\{[^}]+\}\}|\[TBD\]|N\/A|n\/a/i;
 
 function cleanCell(raw: string): string {
@@ -199,12 +190,12 @@ function parseRail(raw: string | undefined): GpuRail | undefined {
 function parseStatus(raw: string | undefined): BodStatus | undefined {
   if (!raw) return undefined;
   const lower = raw.toLowerCase();
-  for (const s of STATUSES) {
-    if (lower.includes(s.toLowerCase())) return s;
+  if (lower.includes('arb')) return 'issued';
+  if (lower.includes('approved')) return 'approved';
+  if (lower.includes('issued') || lower.includes('construction')) return 'issued';
+  if (lower.includes('draft') || lower.includes('planning') || lower.includes('quote')) {
+    return 'draft';
   }
-  if (/planning/.test(lower)) return 'Planning';
-  if (/quote/.test(lower)) return 'Planning';
-  if (/draft/.test(lower)) return 'Draft';
   return undefined;
 }
 

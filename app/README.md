@@ -48,7 +48,7 @@ Templates and standards stay in this browser (`localStorage` key `bod-app-store-
 For `npm run dev`, run the API beside Vite so `/api` is proxied to it:
 
 ```bash
-BOD_DATA_DIR=../data/site-bods python3 status_server.py
+BOD_DATA_DIR=../data python3 status_server.py
 ```
 
 ## Feature map
@@ -56,9 +56,10 @@ BOD_DATA_DIR=../data/site-bods python3 status_server.py
 | Feature | Path | Notes |
 | --- | --- | --- |
 | Templates | `/templates` | Seeded canonical set + add custom; open modules (CPU Node 2.0 at `/templates/tmpl-canonical/modules/cpu-nodes`) |
-| Create / edit site BoD | `/sites/new`, `/sites/:id` | Location, power, GPU, SUs, N-S/E-W, CPU, storage; export JSON from edit |
+| Create / edit site BoD | `/sites/new`, `/sites/:id` | Requirements, SU sizing, N-S/E-W/management, CPU, storage, engineering checks, draft / issued / approved |
+| Packages | `/sites/:id/facility` and `/network`, `/deployment`, `/procurement` | Generated from the saved site record. Download Markdown. Word files stay Word |
 | Add existing site BoD | `/sites/import` | Word (.docx) stored as original binary artifact (download as .docx; name/code from filename); JSON / Markdown import; or register identity + artifact |
-| Standards & defaults | `/standards` → section pages | Network Plane Naming, SU Baseline by GPU Family, Data Center Cooling, Power, Workflow |
+| Standards & defaults | `/standards` → section pages | Network Plane Naming, SU Baseline, Data Center Cooling, Power, Equipment catalog, Workflow |
 | Rack types matrix | `/rack-types?site=` | Foundation §3 columns by rack role |
 
-Out of scope: auth, multi-user sync, ARB automation.
+The equipment catalog is stored on the server next to site BoDs (`equipment-catalog.json`). Approval needs a name and a time, and the server rejects it while validation failures remain. No sign-in.

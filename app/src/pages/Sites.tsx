@@ -6,6 +6,7 @@ import {
   isDocxFileName,
 } from '../lib/artifactBinary';
 import { downloadJson } from '../lib/siteBodImport';
+import { REVISION_LABEL } from '../types/models';
 import { downloadSiteArtifact } from '../storage/siteBodApi';
 
 export function Sites() {
@@ -77,7 +78,9 @@ export function Sites() {
                 <div>
                   <h3>
                     {s.name || 'Untitled'}{' '}
-                    <span className="badge">{s.status}</span>
+                    <span className={`badge revision-${s.status}`}>
+                      {REVISION_LABEL[s.status] ?? s.status}
+                    </span>
                     {hasSiteArtifact(s) && (
                       <>
                         {' '}

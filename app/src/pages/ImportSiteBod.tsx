@@ -32,14 +32,7 @@ import type {
 } from '../types/models';
 import type { ImportSiteMode } from '../storage/repository';
 
-const STATUSES: BodStatus[] = [
-  'Draft',
-  'Planning',
-  'ARB pending',
-  'ARB approved',
-  'Issued for design',
-  'Issued for construction',
-];
+const STATUSES: BodStatus[] = ['draft', 'issued', 'approved'];
 
 const RAILS: GpuRail[] = ['Rack Server / HGX', 'Rack Scale (NVL72)'];
 
@@ -96,7 +89,7 @@ export function ImportSiteBod() {
 
   const [form, setForm] = useState(() => ({
     ...blankSiteBod(defaultTemplate),
-    status: 'Issued for design' as BodStatus,
+    status: 'issued' as BodStatus,
   }));
 
   const templateOptions = store.templates;
@@ -223,7 +216,7 @@ export function ImportSiteBod() {
         ...blankSiteBod(form.templateId || defaultTemplate),
         name,
         siteCode,
-        status: 'Issued for design' as BodStatus,
+        status: 'issued' as BodStatus,
         artifactFileName: file.name,
         artifactBinaryBase64: base64,
         artifactMimeType: DOCX_MIME,
@@ -736,7 +729,7 @@ export function ImportSiteBod() {
                 >
                   {STATUSES.map((s) => (
                     <option key={s} value={s}>
-                      {s}
+                      {s === 'draft' ? 'Draft' : s === 'issued' ? 'Issued' : 'Approved'}
                     </option>
                   ))}
                 </select>

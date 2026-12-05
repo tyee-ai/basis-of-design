@@ -14,7 +14,7 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 import status_server
-from site_bod_store import SiteBodStore
+from site_bod_store import SiteBodError, SiteBodStore
 
 
 DOCX = b"PK\x03\x04docx-bytes\x00\xff\xfe not-json"
@@ -140,6 +140,88 @@ class StoreTests(unittest.TestCase):
         self.store.delete("bod-del1")
         self.assertFalse((Path(self.tmp.name) / "site-bods" / "bod-del1").exists())
         self.assertEqual(self.store.snapshot()["siteBods"], [])
+
+    def _approved(self, **over: object) -> dict:
+        site: dict = {
+            "name": "Hall A",
+            "siteCode": "YVR1",
+            "location": "Vancouver, Canada",
+            "powerBudgetMw": 10,
+            "gpuFamily": "B300",
+            "gpuRail": "Rack Server / HGX",
+            "suCount": 1,
+            "sla": "99.9% availability",
+            "coolant": "PG25",
+            "coolingMode": "liquid",
+            "cduTopology": "end-of-row",
+            "status": "approved",
+            "approvedBy": "A. Engineer",
+            "approvedAt": "2026-12-05T20:00:00.000Z",
+            "northSouth": {"leafCount": 2},
+            "eastWest": {"leafCount": 2},
+            "management": {"leafCount": 1},
+            "cpu": {"nodeCount": 0, "rackCount": 0},
+            "storage": {"nodeCount": 0, "capacityPb": 0, "rackCount": 0},
+            "validation": {"checkedAt": "2026-12-05T20:00:00.000Z", "failures": []},
+        }
+        site.update(over)
+        return site
+
+    def test_draft_saves_while_checks_fail(self) -> None:
+        saved = self.store.upsert(
+            "bod-draft",
+            {"name": "Draft", "status": "draft", "sla": ""},
+            artifact=None,
+            rack=None,
+        )
+        self.assertEqual(saved["siteBod"]["status"], "draft")
+        self.assertEqual(saved["siteBod"]["management"]["leafCount"], 0)
+
+    def test_approval_blocked_when_sla_missing(self) -> None:
+        with self.assertRaises(SiteBodError) as ctx:
+            self.store.upsert(
+                "bod-block",
+                self._approved(sla=""),
+                artifact=None,
+                rack=None,
+            )
+        self.assertEqual(str(ctx.exception), "approval_blocked_by_validation")
+        self.assertFalse((Path(self.tmp.name) / "site-bods" / "bod-block").exists())
+
+    def test_approval_records_who_and_when(self) -> None:
+        saved = self.store.upsert("bod-ok", self._approved(), artifact=None, rack=None)
+        site = saved["siteBod"]
+        self.assertEqual(site["status"], "approved")
+        self.assertEqual(site["approvedBy"], "A. Engineer")
+        self.assertEqual(site["approvedAt"], "2026-12-05T20:00:00.000Z")
+
+    def test_legacy_arb_status_becomes_issued(self) -> None:
+        saved = self.store.upsert(
+            "bod-arb",
+            {"name": "Old", "status": "ARB approved"},
+            artifact=None,
+            rack=None,
+        )
+        self.assertEqual(saved["siteBod"]["status"], "issued")
+        self.assertEqual(saved["siteBod"]["approvedBy"], "")
+
+    def test_catalog_round_trip(self) -> None:
+        saved = self.store.write_catalog(
+            [
+                {
+                    "id": "gpu-node",
+                    "role": "GPU node",
+                    "partNumber": "BOD-GPU-NODE",
+                    "description": "node",
+                    "quantitySource": "gpuNodes",
+                }
+            ]
+        )
+        self.assertEqual(saved["items"][0]["partNumber"], "BOD-GPU-NODE")
+        path = Path(self.tmp.name) / "equipment-catalog.json"
+        self.assertTrue(path.is_file())
+        again = SiteBodStore(self.tmp.name).read_catalog()
+        self.assertEqual(again["items"][0]["quantitySource"], "gpuNodes")
 
 
 class ApiTests(unittest.TestCase):

@@ -339,6 +339,11 @@ p {
   transform: translateY(1px);
 }
 
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .btn-primary {
   background: var(--accent);
   border-color: var(--accent-deep);
@@ -605,6 +610,87 @@ table.data td.row-label {
 .badge.stub {
   background: rgba(107, 91, 62, 0.15);
   color: var(--stub);
+}
+
+.badge.revision-approved {
+  background: var(--accent-soft);
+  color: var(--accent-deep);
+}
+
+.badge.revision-issued {
+  background: rgba(154, 91, 18, 0.12);
+  color: var(--warn);
+}
+
+.derived {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: #fff;
+  min-height: 2.5rem;
+}
+
+.derived strong {
+  font-size: 1.15rem;
+  color: var(--ink);
+}
+
+.derived span,
+.check-detail {
+  color: var(--ink-muted);
+  font-size: 0.85rem;
+}
+
+.checks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.checks li {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+  padding: 0.45rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.checks li:last-child {
+  border-bottom: 0;
+}
+
+.check-mark {
+  flex: 0 0 3.2rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding-top: 0.15rem;
+}
+
+.checks li.ok .check-mark {
+  color: var(--accent-deep);
+}
+
+.checks li.bad .check-mark {
+  color: var(--danger);
+}
+
+.check-detail {
+  display: block;
+}
+
+.check-list {
+  margin: 0;
+  padding-left: 1.2rem;
+}
+
+.check-list li {
+  margin: 0.35rem 0;
+  color: var(--ink);
 }
 
 .badge.warn {

@@ -103,7 +103,7 @@ export function Layout() {
           ))}
         </nav>
         <div className="sidebar-foot">
-          <div>Site BoDs on this server · Auth stubbed</div>
+          <div>Site BoDs on this server · No sign-in</div>
           <div className="build-stamp" title={BUILD_TIME}>
             Build {formatBuildTime(BUILD_TIME)}
           </div>
