@@ -13,6 +13,7 @@ from collections import defaultdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlparse
 
+import auth
 from site_bod_store import SiteBodError, SiteBodStore
 
 HOST = os.environ.get("BOD_STATUS_HOST", "127.0.0.1")
@@ -187,14 +188,99 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt: str, *args) -> None:  # quieter
         pass
 
-    def _json(self, code: int, payload: dict) -> None:
+    def _json(
+        self,
+        code: int,
+        payload: dict,
+        *,
+        set_cookie: str | None = None,
+        close: bool = False,
+    ) -> None:
         body = json.dumps(payload).encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
+        if set_cookie:
+            self.send_header("Set-Cookie", set_cookie)
+        if close:
+            self.close_connection = True
+            self.send_header("Connection", "close")
         self.end_headers()
         self.wfile.write(body)
+
+    def _path(self) -> str:
+        return urlparse(self.path).path.rstrip("/") or "/"
+
+    def _secure(self) -> bool:
+        proto = (self.headers.get("X-Forwarded-Proto") or "").split(",")[0].strip().lower()
+        return proto == "https"
+
+    def _enforce(self) -> bool:
+        """Deny every route except login, logout, and the session check.
+
+        Site BoDs, the equipment catalog, reachability, and any other API
+        stay behind the session cookie. A failed check does not read the body.
+        """
+        path = self._path()
+        if (self.command, path) in {
+            ("POST", "/api/login"),
+            ("POST", "/api/logout"),
+            ("GET", "/api/session"),
+        }:
+            return True
+        if auth.user_from_cookie(self.headers.get("Cookie")):
+            return True
+        self._json(401, {"error": "unauthorized"}, close=True)
+        return False
+
+    def _login(self) -> None:
+        try:
+            length = int(self.headers.get("Content-Length", "0") or "0")
+        except ValueError:
+            length = -1
+        if length < 0 or length > 4096:
+            self._json(401, {"error": "invalid_credentials"}, close=True)
+            return
+        try:
+            body = self._read_json_strict() if length else {}
+        except Exception:
+            self._json(401, {"error": "invalid_credentials"})
+            return
+        try:
+            ok = auth.check_login(body.get("username"), body.get("password"))
+        except Exception:
+            ok = False
+        if not ok:
+            self._json(401, {"error": "invalid_credentials"})
+            return
+        self._json(
+            200,
+            {"ok": True, "username": auth.configured_username()},
+            set_cookie=auth.session_cookie(auth.issue_token(), secure=self._secure()),
+        )
+
+    def _logout(self) -> None:
+        try:
+            length = int(self.headers.get("Content-Length", "0") or "0")
+        except ValueError:
+            length = 0
+        if 0 < length <= 4096:
+            self.rfile.read(length)
+            length = 0
+        try:
+            auth.bump_session_epoch()
+        except OSError:
+            pass
+        cookie = auth.clear_cookie(secure=self._secure())
+        self._json(200, {"ok": True}, set_cookie=cookie, close=length > 4096)
+
+    def _session(self) -> None:
+        user = auth.user_from_cookie(self.headers.get("Cookie"))
+        if not user:
+            self._json(401, {"error": "unauthorized"})
+            return
+        self._json(200, {"ok": True, "username": user})
 
     def _read_body(self) -> bytes:
         length = int(self.headers.get("Content-Length", "0") or "0")
@@ -247,7 +333,12 @@ class Handler(BaseHTTPRequestHandler):
         self._json(500, {"error": "server_error"})
 
     def do_GET(self) -> None:  # noqa: N802
-        path = urlparse(self.path).path.rstrip("/") or "/"
+        if not self._enforce():
+            return
+        path = self._path()
+        if path == "/api/session":
+            self._session()
+            return
         if path in ("/api/reachability", "/api/status"):
             self._json(200, build_payload())
             return
@@ -277,7 +368,15 @@ class Handler(BaseHTTPRequestHandler):
         self._json(404, {"error": "not_found"})
 
     def do_POST(self) -> None:  # noqa: N802
-        path = urlparse(self.path).path.rstrip("/") or "/"
+        if not self._enforce():
+            return
+        path = self._path()
+        if path == "/api/login":
+            self._login()
+            return
+        if path == "/api/logout":
+            self._logout()
+            return
         if path == "/api/ping":
             data = self._read_json()
             sid = data.get("sessionId")
@@ -311,7 +410,9 @@ class Handler(BaseHTTPRequestHandler):
         self._json(404, {"error": "not_found"})
 
     def do_PUT(self) -> None:  # noqa: N802
-        path = urlparse(self.path).path.rstrip("/") or "/"
+        if not self._enforce():
+            return
+        path = self._path()
         if path == "/api/equipment-catalog":
             try:
                 body = self._read_json_strict()
@@ -359,7 +460,9 @@ class Handler(BaseHTTPRequestHandler):
         self._json(404, {"error": "not_found"})
 
     def do_DELETE(self) -> None:  # noqa: N802
-        path = urlparse(self.path).path.rstrip("/") or "/"
+        if not self._enforce():
+            return
+        path = self._path()
         site = _SITE_ID.match(path)
         if not site:
             self._json(404, {"error": "not_found"})
@@ -372,6 +475,13 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main() -> None:
+    if auth.configured():
+        print("bod auth: single-account login enabled", flush=True)
+    else:
+        print(
+            "bod auth: login disabled; set BOD_AUTH_USERNAME and BOD_AUTH_PASSWORD_HASH",
+            flush=True,
+        )
     get_store()
     httpd = ThreadingHTTPServer((HOST, PORT), Handler)
     print(f"bod status listening on {HOST}:{PORT}", flush=True)

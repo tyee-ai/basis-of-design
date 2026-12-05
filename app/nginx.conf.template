@@ -25,7 +25,35 @@ server {
   # Site BoD JSON and original .docx uploads
   client_max_body_size 32m;
 
-  # Status / ping API and site BoD storage
+  # Session check used by auth_request. Not a public document.
+  location = /_auth_check {
+    internal;
+    access_log off;
+    proxy_pass http://127.0.0.1:8090/api/session;
+    proxy_pass_request_body off;
+    proxy_set_header Content-Length "";
+    proxy_set_header Cookie $http_cookie;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+  }
+
+  # Sign-in page. The app shell and data stay behind auth_request.
+  location = /login {
+    try_files /login.html =404;
+    add_header Cache-Control "no-store";
+  }
+
+  location = /favicon.svg {
+    try_files /favicon.svg =404;
+  }
+
+  location = /icons.svg {
+    try_files /icons.svg =404;
+  }
+
+  # API enforces its own 401 JSON (login, logout, session, site BoDs, catalog).
   location /api/ {
     proxy_pass http://127.0.0.1:8090;
     client_max_body_size 32m;
@@ -36,15 +64,24 @@ server {
     proxy_set_header X-Forwarded-Proto $scheme;
   }
 
-  # SPA: React Router client routes
+  # Hashed bundles require the same session. A miss is 401, not the app.
+  location /assets/ {
+    auth_request /_auth_check;
+    try_files $uri =404;
+    add_header Cache-Control "public, max-age=31536000, immutable";
+  }
+
+  # Every other page: login screen when the session cookie is missing.
   location / {
+    auth_request /_auth_check;
+    error_page 401 = @need_login;
+    add_header Cache-Control "no-store";
     try_files $uri $uri/ /index.html;
   }
 
-  # Cache hashed Vite assets aggressively
-  location /assets/ {
-    try_files $uri =404;
-    add_header Cache-Control "public, max-age=31536000, immutable";
+  location @need_login {
+    add_header Cache-Control "no-store";
+    return 302 /login?next=$uri;
   }
 
   gzip on;

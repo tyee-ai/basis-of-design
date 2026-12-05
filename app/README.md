@@ -45,10 +45,13 @@ Site BoDs (including original Word `.docx` bytes, JSON imports, and Markdown imp
 
 Templates and standards stay in this browser (`localStorage` key `bod-app-store-v1`). On first load, if that key still has site BoDs and the server has none, the app uploads them once and then treats the server as the source of truth.
 
-For `npm run dev`, run the API beside Vite so `/api` is proxied to it:
+For `npm run dev`, run the API beside Vite so `/api` is proxied to it. Set the same auth variables compose uses (see the repo `.env.example`); the password itself is not a variable.
 
 ```bash
-BOD_DATA_DIR=../data python3 status_server.py
+BOD_DATA_DIR=../data \
+BOD_AUTH_USERNAME='replace-with-username' \
+BOD_AUTH_PASSWORD_HASH='scrypt:16384:8:1:replace-with-salt:replace-with-hash' \
+python3 status_server.py
 ```
 
 ## Feature map
@@ -62,4 +65,4 @@ BOD_DATA_DIR=../data python3 status_server.py
 | Standards & defaults | `/standards` → section pages | Network Plane Naming, SU Baseline, Data Center Cooling, Power, Equipment catalog, Workflow |
 | Rack types matrix | `/rack-types?site=` | Foundation §3 columns by rack role |
 
-The equipment catalog is stored on the server next to site BoDs (`equipment-catalog.json`). Approval needs a name and a time, and the server rejects it while validation failures remain. No sign-in.
+The equipment catalog is stored on the server next to site BoDs (`equipment-catalog.json`). Approval needs a name and a time, and the server rejects it while validation failures remain. Pages and `/api` require the shared login (`BOD_AUTH_USERNAME` / `BOD_AUTH_PASSWORD_HASH`).

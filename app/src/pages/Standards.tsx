@@ -996,8 +996,8 @@ export function Standards() {
             </div>
             <p className="panel-meta" style={{ marginTop: '0.75rem' }}>
               The Master Basis of Design is draft, then issued, then approved.
-              Approval records a name and a time. There is no separate sign-in.
-              A site with validation failures cannot be approved.
+              Approval records a name and a time on the site. It does not add
+              another account. A site with validation failures cannot be approved.
             </p>
           </div>
         )}

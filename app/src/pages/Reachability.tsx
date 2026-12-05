@@ -45,8 +45,7 @@ export function Reachability() {
           <h1>Reachability</h1>
           <p className="lede">
             LAN debug view: browser sessions and source IPs hitting this host
-            (nginx access log + ping). Safe for home-lab use — not an auth
-            system.
+            (nginx access log + ping). This page is separate from the login gate.
           </p>
         </div>
         <div className="actions">

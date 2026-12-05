@@ -11,10 +11,12 @@ import { Standards } from './pages/Standards';
 import { RackTypes } from './pages/RackTypes';
 import { Reachability } from './pages/Reachability';
 import { SitePackage } from './pages/SitePackage';
+import { RequireSession } from './components/RequireSession';
 
 export default function App() {
   return (
     <BrowserRouter>
+      <RequireSession>
       <Routes>
         <Route element={<Layout />}>
           <Route index element={<Home />} />
@@ -48,6 +50,7 @@ export default function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>
+      </RequireSession>
     </BrowserRouter>
   );
 }
