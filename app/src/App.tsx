@@ -10,6 +10,7 @@ import { ImportSiteBod } from './pages/ImportSiteBod';
 import { Standards } from './pages/Standards';
 import { RackTypes } from './pages/RackTypes';
 import { Reachability } from './pages/Reachability';
+import { SitePackage } from './pages/SitePackage';
 
 export default function App() {
   return (
@@ -26,6 +27,16 @@ export default function App() {
           <Route path="sites" element={<Sites />} />
           <Route path="sites/new" element={<SiteBodForm />} />
           <Route path="sites/import" element={<ImportSiteBod />} />
+          <Route path="sites/:id/facility" element={<SitePackage kind="facility" />} />
+          <Route path="sites/:id/network" element={<SitePackage kind="network" />} />
+          <Route
+            path="sites/:id/deployment"
+            element={<SitePackage kind="deployment" />}
+          />
+          <Route
+            path="sites/:id/procurement"
+            element={<SitePackage kind="procurement" />}
+          />
           <Route path="sites/:id" element={<SiteBodForm />} />
           <Route
             path="standards"

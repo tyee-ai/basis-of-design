@@ -1,5 +1,6 @@
-# Site BoD files written by the Docker app (see README Docker notes)
-data/
+# Site BoD files written by the Docker app (see README Docker notes).
+# Anchored so app/src/data stays trackable.
+/data/
 
 __pycache__/
 *.pyc

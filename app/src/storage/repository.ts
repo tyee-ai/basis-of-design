@@ -1,3 +1,4 @@
+import { defaultCatalog, isQuantitySource } from '../data/catalog';
 import {
   blankNetworkSwitchPlan,
   CANONICAL_MODULES,
@@ -5,15 +6,19 @@ import {
   defaultStandards,
   emptyRackMatrix,
 } from '../data/seed';
+import { evaluateSite } from '../lib/engineering';
+import { migrateStatus } from '../lib/revision';
 import type {
   AppStore,
   BodTemplate,
+  CatalogItem,
   FeedSide,
   NetworkSwitchPlan,
   ProjectStandards,
   RackPowerStandard,
   RackTypeMatrix,
   SiteBod,
+  SiteValidation,
 } from '../types/models';
 import { RACK_ROLES } from '../types/models';
 import * as api from './siteBodApi';
@@ -114,6 +119,11 @@ function migrateStandards(standards: ProjectStandards): ProjectStandards {
       rdhxPowerFeed: feedSideField(standards.cooling.rdhxPowerFeed),
     },
     powerRacks: migratePowerRacks(standards.powerRacks, seeded.powerRacks),
+    workflowNote:
+      standards.workflowNote ===
+      'Input modules → Foundation BoD → ARB → distribute to BoM, DCO, NViS, Internal'
+        ? seeded.workflowNote
+        : standards.workflowNote || seeded.workflowNote,
   };
 }
 
@@ -130,17 +140,73 @@ function migrateTemplates(templates: BodTemplate[]): BodTemplate[] {
   });
 }
 
+function migrateValidation(raw: unknown): SiteValidation {
+  if (!raw || typeof raw !== 'object') return { checkedAt: '', failures: [] };
+  const v = raw as { checkedAt?: unknown; failures?: unknown };
+  const failures = Array.isArray(v.failures)
+    ? v.failures.flatMap((item) => {
+        if (!item || typeof item !== 'object') return [];
+        const row = item as { id?: unknown; rule?: unknown; detail?: unknown };
+        return [
+          {
+            id: textField(row.id),
+            rule: textField(row.rule),
+            detail: textField(row.detail),
+          },
+        ];
+      })
+    : [];
+  return {
+    checkedAt: textField(v.checkedAt),
+    failures,
+  };
+}
+
 function migrateSiteBods(siteBods: SiteBod[]): SiteBod[] {
-  return siteBods.map((s) => ({
-    ...s,
-    northSouth: migrateSwitchPlan(s.northSouth),
-    eastWest: migrateSwitchPlan(s.eastWest),
-    artifactLink: s.artifactLink ?? '',
-    artifactFileName: s.artifactFileName ?? '',
-    artifactBody: s.artifactBody ?? '',
-    artifactBinaryBase64: s.artifactBinaryBase64 ?? '',
-    artifactMimeType: s.artifactMimeType ?? '',
-  }));
+  return siteBods.map((s) => {
+    const status = migrateStatus(s.status);
+    const approvedBy = textField(s.approvedBy);
+    const approvedAt = textField(s.approvedAt);
+    const approved = status === 'approved' && approvedBy && approvedAt;
+    return {
+      ...s,
+      northSouth: migrateSwitchPlan(s.northSouth),
+      eastWest: migrateSwitchPlan(s.eastWest),
+      management: migrateSwitchPlan(s.management),
+      status: approved ? 'approved' : status === 'approved' ? 'issued' : status,
+      approvedBy: approved ? approvedBy : approvedBy,
+      approvedAt: approved ? approvedAt : '',
+      issuedAt: textField(s.issuedAt),
+      sla: textField(s.sla),
+      validation: migrateValidation(s.validation),
+      artifactLink: s.artifactLink ?? '',
+      artifactFileName: s.artifactFileName ?? '',
+      artifactBody: s.artifactBody ?? '',
+      artifactBinaryBase64: s.artifactBinaryBase64 ?? '',
+      artifactMimeType: s.artifactMimeType ?? '',
+    };
+  });
+}
+
+function parseCatalog(items: unknown): CatalogItem[] {
+  if (!Array.isArray(items)) return [];
+  const rows: CatalogItem[] = [];
+  for (const item of items) {
+    if (!item || typeof item !== 'object') continue;
+    const row = item as Record<string, unknown>;
+    const source = textField(row.quantitySource);
+    if (!isQuantitySource(source)) continue;
+    const id = textField(row.id);
+    if (!id) continue;
+    rows.push({
+      id,
+      role: textField(row.role),
+      partNumber: textField(row.partNumber),
+      description: textField(row.description),
+      quantitySource: source,
+    });
+  }
+  return rows;
 }
 
 function browserStorage(): Storage | null {
@@ -188,6 +254,7 @@ let legacyPending: { siteBods: SiteBod[]; rackMatrices: RackTypeMatrix[] } | nul
 
 let serverSites: SiteBod[] = [];
 let serverRacks: RackTypeMatrix[] = [];
+let catalogItems: CatalogItem[] = defaultCatalog();
 
 function persistLocal(): void {
   const storage = browserStorage();
@@ -198,6 +265,7 @@ function persistLocal(): void {
     templates: local.templates,
     siteBods: legacyPending?.siteBods ?? [],
     rackMatrices: legacyPending?.rackMatrices ?? [],
+    catalog: [],
   };
   storage.setItem(STORAGE_KEY, JSON.stringify(payload));
 }
@@ -278,6 +346,19 @@ async function hydrate(): Promise<void> {
   } else {
     applySnapshot(remote);
   }
+  try {
+    const catalog = await api.fetchCatalog();
+    if (catalog.items.length === 0) {
+      catalogItems = defaultCatalog();
+      const saved = await api.putCatalog(catalogItems);
+      catalogItems = parseCatalog(saved.items);
+      if (!catalogItems.length) catalogItems = defaultCatalog();
+    } else {
+      catalogItems = parseCatalog(catalog.items);
+    }
+  } catch {
+    catalogItems = defaultCatalog();
+  }
   // Server answered. It is the source of truth; stop keeping site BoDs in localStorage.
   dropLegacy();
 }
@@ -298,6 +379,7 @@ export function getStore(): AppStore {
     templates: local.templates,
     siteBods: serverSites,
     rackMatrices: serverRacks,
+    catalog: catalogItems,
   };
 }
 
@@ -406,6 +488,14 @@ export function getSiteBod(id: string): SiteBod | undefined {
   return serverSites.find((s) => s.id === id);
 }
 
+function withValidation(site: SiteBod, now: string): SiteBod {
+  const report = evaluateSite(site, local.standards, catalogItems);
+  return {
+    ...site,
+    validation: { checkedAt: now, failures: report.failures },
+  };
+}
+
 export async function upsertSiteBod(
   input: Omit<SiteBod, 'id' | 'createdAt' | 'updatedAt'> & { id?: string },
 ): Promise<SiteBod> {
@@ -414,28 +504,50 @@ export async function upsertSiteBod(
   if (input.id) {
     const prev = serverSites.find((s) => s.id === input.id);
     if (prev) {
-      const updated: SiteBod = {
-        ...prev,
-        ...input,
-        id: input.id,
-        updatedAt: now,
-      };
+      const updated = withValidation(
+        {
+          ...prev,
+          ...input,
+          id: input.id,
+          updatedAt: now,
+        },
+        now,
+      );
+      if (updated.status === 'approved' && updated.validation.failures.length > 0) {
+        throw new Error(
+          'This site cannot be approved while validation failures remain.',
+        );
+      }
       const rack = serverRacks.find((m) => m.siteBodId === updated.id);
       return commitSite(updated, rack);
     }
   }
-  const created: SiteBod = {
-    ...input,
-    id: uid('bod'),
-    createdAt: now,
-    updatedAt: now,
-  };
+  const created = withValidation(
+    {
+      ...input,
+      id: uid('bod'),
+      createdAt: now,
+      updatedAt: now,
+    },
+    now,
+  );
+  if (created.status === 'approved' && created.validation.failures.length > 0) {
+    throw new Error('This site cannot be approved while validation failures remain.');
+  }
   const rack = emptyRackMatrix(
     created.id,
     created.siteCode || created.name,
     created.gpuFamily,
   );
   return commitSite(created, rack);
+}
+
+export async function saveCatalog(items: CatalogItem[]): Promise<CatalogItem[]> {
+  await startHydration();
+  const cleaned = parseCatalog(items);
+  const saved = await api.putCatalog(cleaned);
+  catalogItems = parseCatalog(saved.items);
+  return catalogItems;
 }
 
 export async function deleteSiteBod(id: string): Promise<void> {
@@ -486,13 +598,21 @@ export async function importSiteBod(input: ImportSiteBodInput): Promise<SiteBod>
   if (targetId) {
     const prev = serverSites.find((s) => s.id === targetId);
     if (!prev) throw new Error('Site BoD not found on the server.');
-    const updated: SiteBod = {
-      ...prev,
-      ...fields,
-      id: targetId,
-      createdAt: prev.createdAt,
-      updatedAt: now,
-    };
+    const updated = withValidation(
+      {
+        ...prev,
+        ...fields,
+        id: targetId,
+        createdAt: prev.createdAt,
+        updatedAt: now,
+      },
+      now,
+    );
+    if (updated.status === 'approved' && updated.validation.failures.length > 0) {
+      throw new Error(
+        'This site cannot be approved while validation failures remain.',
+      );
+    }
     let rack: RackTypeMatrix | undefined;
     if (input.rackMatrix) {
       rack = {
@@ -507,12 +627,18 @@ export async function importSiteBod(input: ImportSiteBodInput): Promise<SiteBod>
     return commitSite(updated, rack);
   }
 
-  const created: SiteBod = {
-    ...fields,
-    id: uid('bod'),
-    createdAt: sourceCreated || now,
-    updatedAt: now,
-  };
+  const created = withValidation(
+    {
+      ...fields,
+      id: uid('bod'),
+      createdAt: sourceCreated || now,
+      updatedAt: now,
+    },
+    now,
+  );
+  if (created.status === 'approved' && created.validation.failures.length > 0) {
+    throw new Error('This site cannot be approved while validation failures remain.');
+  }
   const rack: RackTypeMatrix = input.rackMatrix
     ? {
         ...input.rackMatrix,

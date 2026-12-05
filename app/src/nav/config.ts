@@ -39,6 +39,11 @@ export const STANDARDS_SECTIONS = [
     label: 'Power',
   },
   {
+    id: 'equipment-catalog',
+    to: '/standards/equipment-catalog',
+    label: 'Equipment catalog',
+  },
+  {
     id: 'workflow',
     to: '/standards/workflow',
     label: 'Workflow',

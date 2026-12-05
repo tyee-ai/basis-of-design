@@ -125,6 +125,7 @@ Inside the mount:
 | `site-bods/<id>/record.json` | Site BoD fields (no `.docx` payload) |
 | `site-bods/<id>/artifact` | Original Word `.docx` bytes, when the site has one |
 | `site-bods/<id>/rack.json` | Rack-type matrix for that site |
+| `equipment-catalog.json` | Vendor-neutral equipment catalog (part numbers for the procurement package) |
 
 The first time a browser loads the app, if that browser still has site BoDs under `localStorage` key `bod-app-store-v1` and the server has none, those records are uploaded once. After that the server is the list every browser sees. Templates and standards stay in the browser. There is still no auth.
 
@@ -143,11 +144,12 @@ docker run --rm -e BOD_HTTPS_PORT=7443 \
 | --- | --- | --- |
 | Overview | `/` | Workspace home + recent site BoDs |
 | Templates | `/templates` | Browse / select / add BoD templates (seeded from `docs/bod-template`) |
-| Site BoDs | `/sites`, `/sites/new`, `/sites/import` | Create, edit, or **add existing** site BoDs (JSON / Markdown / Word import, or register + artifact). Stored on the server under `./data/site-bods` |
-| Standards | `/standards/...` | Separate pages: Network Plane Naming, SU Baseline by GPU Family, Data Center Cooling, Power, Workflow |
+| Site BoDs | `/sites`, `/sites/new`, `/sites/import` | Requirements (site, platform, capacity, SLA, brief), engineering checks, and revision (draft / issued / approved). Stored on the server under `./data/site-bods` |
+| Packages | `/sites/:id/facility`, `/network`, `/deployment`, `/procurement` | Facility, network, deployment, and procurement packages generated from the saved site. Each page can download Markdown. Word `.docx` files are not converted |
+| Standards | `/standards/...` | Network Plane Naming, SU Baseline by GPU Family, Data Center Cooling, Power, Equipment catalog, Workflow |
 | Rack types | `/rack-types` | Rack-type summary matrix per site (foundation §3) |
 
-Auth, multi-user sync, and ARB automation are out of scope for v1 (stub labels only).
+The equipment catalog is `./data/equipment-catalog.json` (same host directory as the site BoDs), so a container recreate keeps it. Approval records a name and a time and is refused while validation failures remain. There is no sign-in.
 
 ## Repo layout
 

@@ -1,3 +1,4 @@
+import { defaultCatalog } from './catalog';
 import type {
   AppStore,
   BodTemplate,
@@ -142,7 +143,7 @@ export function defaultStandards(): ProjectStandards {
     powerRacks: defaultPowerRacks(),
     rackRoles: RACK_ROLES.map((r) => r.label),
     workflowNote:
-      'Input modules → Foundation BoD → ARB → distribute to BoM, DCO, NViS, Internal',
+      'Requirements → engineering checks → Master Basis of Design (draft, issued, approved) → facility, network, deployment, and procurement packages',
     updatedAt: now,
   };
 }
@@ -222,7 +223,13 @@ export function blankSiteBod(templateId: string): Omit<SiteBod, 'id' | 'createdA
     coolingMode: 'liquid',
     coolant: 'PG25',
     cduTopology: 'end-of-row',
-    status: 'Draft',
+    status: 'draft',
+    approvedBy: '',
+    approvedAt: '',
+    issuedAt: '',
+    sla: '',
+    management: blankNetworkSwitchPlan(),
+    validation: { checkedAt: '', failures: [] },
     notes: '',
     artifactLink: '',
     artifactFileName: '',
@@ -239,5 +246,6 @@ export function createSeedStore(): AppStore {
     templates: [defaultTemplate()],
     siteBods: [],
     rackMatrices: [],
+    catalog: defaultCatalog(),
   };
 }

@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { blankSiteBod } from '../data/seed';
 import { useAppStore, useSiteSync, useStoreActions } from '../hooks/useStore';
+import { SwitchPlanFields } from '../components/SwitchPlanFields';
 import { Toast } from '../components/Toast';
 import {
   CDU_TOPOLOGIES,
@@ -14,43 +15,54 @@ import {
   hasSiteArtifact,
   isDocxFileName,
 } from '../lib/artifactBinary';
+import { evaluateSite } from '../lib/engineering';
+import { formatWhen } from '../lib/revision';
 import { downloadSiteArtifact } from '../storage/siteBodApi';
 import { downloadJson } from '../lib/siteBodImport';
-import type {
-  BodStatus,
-  CduTopology,
-  CoolingMode,
-  GpuRail,
-  SiteBod,
+import {
+  REVISION_LABEL,
+  type CduTopology,
+  type CoolingMode,
+  type GpuRail,
+  type SiteBod,
 } from '../types/models';
-
-const STATUSES: BodStatus[] = [
-  'Draft',
-  'Planning',
-  'ARB pending',
-  'ARB approved',
-  'Issued for design',
-  'Issued for construction',
-];
 
 const RAILS: GpuRail[] = ['Rack Server / HGX', 'Rack Scale (NVL72)'];
 
-function lookupSuHint(
-  standards: ReturnType<typeof useAppStore>['standards'],
-  family: string,
-  rail: GpuRail,
-) {
-  const match = standards.suBaselines.find(
-    (b) =>
-      b.rail === rail &&
-      b.family.toLowerCase().includes(family.toLowerCase().split('/')[0].trim()),
-  );
-  if (!match) {
-    return standards.suBaselines.find((b) =>
-      b.family.toLowerCase().includes(family.toLowerCase()),
-    );
-  }
-  return match;
+function siteFields(
+  site: SiteBod,
+): Omit<SiteBod, 'id' | 'createdAt' | 'updatedAt'> {
+  return {
+    templateId: site.templateId,
+    name: site.name,
+    siteCode: site.siteCode,
+    location: site.location,
+    powerBudgetMw: site.powerBudgetMw,
+    gpuFamily: site.gpuFamily,
+    gpuRail: site.gpuRail,
+    suCount: site.suCount,
+    suBaselineOverride: site.suBaselineOverride,
+    northSouth: { ...site.northSouth },
+    eastWest: { ...site.eastWest },
+    management: { ...site.management },
+    cpu: { ...site.cpu },
+    storage: { ...site.storage },
+    coolingMode: site.coolingMode,
+    coolant: site.coolant,
+    cduTopology: site.cduTopology,
+    status: site.status,
+    approvedBy: site.approvedBy,
+    approvedAt: site.approvedAt,
+    issuedAt: site.issuedAt,
+    sla: site.sla,
+    validation: site.validation,
+    notes: site.notes,
+    artifactLink: site.artifactLink ?? '',
+    artifactFileName: site.artifactFileName ?? '',
+    artifactBody: site.artifactBody ?? '',
+    artifactBinaryBase64: site.artifactBinaryBase64 ?? '',
+    artifactMimeType: site.artifactMimeType ?? '',
+  };
 }
 
 export function SiteBodForm() {
@@ -80,31 +92,7 @@ function SiteBodEditor() {
   const [form, setForm] = useState<Omit<SiteBod, 'id' | 'createdAt' | 'updatedAt'>>(
     () =>
       existing
-        ? {
-            templateId: existing.templateId,
-            name: existing.name,
-            siteCode: existing.siteCode,
-            location: existing.location,
-            powerBudgetMw: existing.powerBudgetMw,
-            gpuFamily: existing.gpuFamily,
-            gpuRail: existing.gpuRail,
-            suCount: existing.suCount,
-            suBaselineOverride: existing.suBaselineOverride,
-            northSouth: { ...existing.northSouth },
-            eastWest: { ...existing.eastWest },
-            cpu: { ...existing.cpu },
-            storage: { ...existing.storage },
-            coolingMode: existing.coolingMode,
-            coolant: existing.coolant,
-            cduTopology: existing.cduTopology,
-            status: existing.status,
-            notes: existing.notes,
-            artifactLink: existing.artifactLink ?? '',
-            artifactFileName: existing.artifactFileName ?? '',
-            artifactBody: existing.artifactBody ?? '',
-            artifactBinaryBase64: existing.artifactBinaryBase64 ?? '',
-            artifactMimeType: existing.artifactMimeType ?? '',
-          }
+        ? siteFields(existing)
         : {
             ...blankSiteBod(defaultTemplate),
             coolant: store.standards.cooling.coolant,
@@ -112,6 +100,7 @@ function SiteBodEditor() {
             coolingMode: store.standards.cooling.coolingMode,
           },
   );
+  const [approver, setApprover] = useState(existing?.approvedBy ?? '');
   const [toast, setToast] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [showArtifact, setShowArtifact] = useState(() =>
@@ -122,30 +111,62 @@ function SiteBodEditor() {
     (isDocxFileName(form.artifactFileName ?? '') ||
       form.artifactMimeType === DOCX_MIME);
 
-  const suHint = useMemo(
-    () => lookupSuHint(store.standards, form.gpuFamily, form.gpuRail),
-    [store.standards, form.gpuFamily, form.gpuRail],
+  const draftSite = useMemo<SiteBod>(
+    () => ({
+      ...form,
+      id: existing?.id ?? 'draft',
+      createdAt: existing?.createdAt ?? '',
+      updatedAt: existing?.updatedAt ?? '',
+    }),
+    [form, existing],
   );
+  const evaluation = useMemo(
+    () => evaluateSite(draftSite, store.standards, store.catalog),
+    [draftSite, store.standards, store.catalog],
+  );
+  const suHint = evaluation.design.baseline;
+  const failureCount = evaluation.failures.length;
 
   function set<K extends keyof typeof form>(key: K, value: (typeof form)[K]) {
     setForm((f) => ({ ...f, [key]: value }));
   }
 
-  async function onSubmit(e: FormEvent) {
-    e.preventDefault();
+  async function persist(
+    patch: Partial<Omit<SiteBod, 'id' | 'createdAt' | 'updatedAt'>> = {},
+  ) {
     if (saving) return;
+    const next = { ...form, ...patch };
+    if (next.status === 'approved' && failureCount > 0) {
+      setToast('This site cannot be approved while validation failures remain.');
+      return;
+    }
+    if (next.status === 'approved' && !next.approvedBy.trim()) {
+      setToast('Enter who approved this Basis of Design.');
+      return;
+    }
     setSaving(true);
     try {
       const saved = await actions.upsertSiteBod(
-        existing ? { ...form, id: existing.id } : form,
+        existing ? { ...next, id: existing.id } : next,
       );
-      setToast('Site BoD saved on the server');
-      navigate(`/sites/${saved.id}`, { replace: true });
+      setForm(siteFields(saved));
+      setApprover(saved.approvedBy);
+      setToast(
+        saved.status === 'approved'
+          ? `Approved by ${saved.approvedBy}`
+          : 'Site BoD saved on the server',
+      );
+      if (!existing) navigate(`/sites/${saved.id}`, { replace: true });
     } catch (err) {
       setToast(err instanceof Error ? err.message : 'Could not save site BoD');
     } finally {
       setSaving(false);
     }
+  }
+
+  function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    void persist();
   }
 
   if (id && !existing) {
@@ -177,9 +198,9 @@ function SiteBodEditor() {
         <div>
           <h1>{existing ? 'Edit site BoD' : 'Create site BoD'}</h1>
           <p className="lede">
-            Project field model: location, power, GPU, SUs, North-South /
-            East-West switch roles, CPU, storage — then roll into foundation +
-            modules.
+            Requirements, engineering checks, and the Master Basis of Design.
+            Facility, network, deployment, and procurement packages open from
+            the saved record.
           </p>
         </div>
         <div className="actions">
@@ -188,6 +209,18 @@ function SiteBodEditor() {
           </Link>
           {existing && (
             <>
+              <Link className="btn" to={`/sites/${existing.id}/facility`}>
+                Facility
+              </Link>
+              <Link className="btn" to={`/sites/${existing.id}/network`}>
+                Network
+              </Link>
+              <Link className="btn" to={`/sites/${existing.id}/deployment`}>
+                Deployment
+              </Link>
+              <Link className="btn" to={`/sites/${existing.id}/procurement`}>
+                Procurement
+              </Link>
               <Link className="btn" to={`/rack-types?site=${existing.id}`}>
                 Rack matrix
               </Link>
@@ -211,6 +244,125 @@ function SiteBodEditor() {
 
       <form className="stack" onSubmit={onSubmit}>
         <div className="panel">
+          <h2>Requirements</h2>
+          <p className="panel-meta">
+            Structured intake for GPU count, platform, site, capacity, and SLA.
+            Site, platform, and capacity reuse the fields already on this BoD.
+            GPU count is calculated from the SU count and the canonical
+            baseline. The brief is the one unstructured input.
+          </p>
+          <div className="grid-3">
+            <div className="field">
+              <label htmlFor="siteCode">Site</label>
+              <input
+                id="siteCode"
+                value={form.siteCode}
+                onChange={(e) => set('siteCode', e.target.value)}
+                placeholder="YVR1"
+                required
+              />
+            </div>
+            <div className="field span-2">
+              <label htmlFor="location">Site location</label>
+              <input
+                id="location"
+                value={form.location}
+                onChange={(e) => set('location', e.target.value)}
+                placeholder="City, region, country"
+                required
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="gpuFamily">Platform — GPU family</label>
+              <input
+                id="gpuFamily"
+                value={form.gpuFamily}
+                onChange={(e) => set('gpuFamily', e.target.value)}
+                list="gpu-families"
+                required
+              />
+              <datalist id="gpu-families">
+                {store.standards.suBaselines.map((b) => (
+                  <option key={b.family} value={b.family.split('/')[0].trim()} />
+                ))}
+              </datalist>
+            </div>
+            <div className="field">
+              <label htmlFor="rail">Platform — GPU rail</label>
+              <select
+                id="rail"
+                value={form.gpuRail}
+                onChange={(e) => set('gpuRail', e.target.value as GpuRail)}
+              >
+                {RAILS.map((r) => (
+                  <option key={r} value={r}>
+                    {r}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="power">Capacity — power (MW)</label>
+              <input
+                id="power"
+                type="number"
+                min={0}
+                step={0.1}
+                value={form.powerBudgetMw}
+                onChange={(e) =>
+                  set('powerBudgetMw', Number(e.target.value) || 0)
+                }
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="storCap">Capacity — storage (PB)</label>
+              <input
+                id="storCap"
+                type="number"
+                min={0}
+                step={0.1}
+                value={form.storage.capacityPb}
+                onChange={(e) =>
+                  set('storage', {
+                    ...form.storage,
+                    capacityPb: Number(e.target.value) || 0,
+                  })
+                }
+              />
+            </div>
+            <div className="field span-2">
+              <label htmlFor="sla">SLA</label>
+              <input
+                id="sla"
+                value={form.sla}
+                onChange={(e) => set('sla', e.target.value)}
+                placeholder="99.9% availability, RTO 4 hours"
+              />
+            </div>
+            <div className="field span-3">
+              <label htmlFor="gpuCount">GPU count</label>
+              <div id="gpuCount" className="derived" aria-live="polite">
+                <strong>
+                  {evaluation.design.gpuCount == null
+                    ? '—'
+                    : evaluation.design.gpuCount.toLocaleString('en-US')}
+                </strong>
+                <span>{evaluation.design.basisNote}</span>
+              </div>
+            </div>
+            <div className="field span-3">
+              <label htmlFor="notes">Unstructured brief</label>
+              <textarea
+                id="notes"
+                value={form.notes}
+                onChange={(e) => set('notes', e.target.value)}
+                placeholder="Customer brief, constraints in their words, anything that is not a field above."
+              />
+            </div>
+          </div>
+        </div>
+
+        <div className="panel">
           <h2>Identity</h2>
           <div className="grid-3">
             <div className="field">
@@ -228,7 +380,7 @@ function SiteBodEditor() {
                 ))}
               </select>
             </div>
-            <div className="field">
+            <div className="field span-2">
               <label htmlFor="name">Project / BoD name</label>
               <input
                 id="name"
@@ -238,89 +390,17 @@ function SiteBodEditor() {
                 required
               />
             </div>
-            <div className="field">
-              <label htmlFor="siteCode">Site / cluster code</label>
-              <input
-                id="siteCode"
-                value={form.siteCode}
-                onChange={(e) => set('siteCode', e.target.value)}
-                placeholder="YVR1"
-                required
-              />
-            </div>
-            <div className="field span-2">
-              <label htmlFor="location">Location</label>
-              <input
-                id="location"
-                value={form.location}
-                onChange={(e) => set('location', e.target.value)}
-                placeholder="City, region, country"
-                required
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="status">Status</label>
-              <select
-                id="status"
-                value={form.status}
-                onChange={(e) => set('status', e.target.value as BodStatus)}
-              >
-                {STATUSES.map((s) => (
-                  <option key={s} value={s}>
-                    {s}
-                    {s.startsWith('ARB') ? ' (stub)' : ''}
-                  </option>
-                ))}
-              </select>
-            </div>
           </div>
         </div>
 
         <div className="panel">
-          <h2>Power &amp; GPU / SU</h2>
+          <h2>Scalable units</h2>
+          <p className="panel-meta">
+            SU count is the engineering input. GPU count above multiplies it by
+            the canonical baseline. An override records that foundation
+            departed from that table. It does not invent a new size.
+          </p>
           <div className="grid-3">
-            <div className="field">
-              <label htmlFor="power">Power budget (MW)</label>
-              <input
-                id="power"
-                type="number"
-                min={0}
-                step={0.1}
-                value={form.powerBudgetMw}
-                onChange={(e) =>
-                  set('powerBudgetMw', Number(e.target.value) || 0)
-                }
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="gpuFamily">GPU family</label>
-              <input
-                id="gpuFamily"
-                value={form.gpuFamily}
-                onChange={(e) => set('gpuFamily', e.target.value)}
-                list="gpu-families"
-                required
-              />
-              <datalist id="gpu-families">
-                {store.standards.suBaselines.map((b) => (
-                  <option key={b.family} value={b.family.split('/')[0].trim()} />
-                ))}
-              </datalist>
-            </div>
-            <div className="field">
-              <label htmlFor="rail">GPU rail</label>
-              <select
-                id="rail"
-                value={form.gpuRail}
-                onChange={(e) => set('gpuRail', e.target.value as GpuRail)}
-              >
-                {RAILS.map((r) => (
-                  <option key={r} value={r}>
-                    {r}
-                  </option>
-                ))}
-              </select>
-            </div>
             <div className="field">
               <label htmlFor="suCount">SU count</label>
               <input
@@ -333,7 +413,7 @@ function SiteBodEditor() {
               />
             </div>
             <div className="field span-2">
-              <label>SU baseline (from standards)</label>
+              <label>Canonical SU baseline</label>
               <div
                 style={{
                   padding: '0.55rem 0.65rem',
@@ -373,217 +453,28 @@ function SiteBodEditor() {
         <div className="panel">
           <h2>Network switches</h2>
           <p className="panel-meta">
-            Planes: North-South · East-West — Leaf / Spine / Super Spine counts
-            plus manufacturer and switch model per plane.
+            North-South, East-West, and management. Leaf / spine / super spine
+            counts, manufacturer, and model. The network package reads these
+            inputs.
           </p>
-
-          <h3 className="panel-subhead">North-South</h3>
-          <div className="grid-3">
-            <div className="field">
-              <label htmlFor="nsLeaf">Leaf count</label>
-              <input
-                id="nsLeaf"
-                type="number"
-                min={0}
-                value={form.northSouth.leafCount}
-                onChange={(e) =>
-                  set('northSouth', {
-                    ...form.northSouth,
-                    leafCount: Number(e.target.value) || 0,
-                  })
-                }
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="nsSpine">Spine count</label>
-              <input
-                id="nsSpine"
-                type="number"
-                min={0}
-                value={form.northSouth.spineCount}
-                onChange={(e) =>
-                  set('northSouth', {
-                    ...form.northSouth,
-                    spineCount: Number(e.target.value) || 0,
-                  })
-                }
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="nsSuperSpine">Super Spine count</label>
-              <input
-                id="nsSuperSpine"
-                type="number"
-                min={0}
-                value={form.northSouth.superSpineCount}
-                onChange={(e) =>
-                  set('northSouth', {
-                    ...form.northSouth,
-                    superSpineCount: Number(e.target.value) || 0,
-                  })
-                }
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="nsManufacturer">Manufacturer</label>
-              <input
-                id="nsManufacturer"
-                value={form.northSouth.manufacturer}
-                onChange={(e) =>
-                  set('northSouth', {
-                    ...form.northSouth,
-                    manufacturer: e.target.value,
-                  })
-                }
-                placeholder="OEM / vendor"
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="nsModel">Switch model</label>
-              <input
-                id="nsModel"
-                value={form.northSouth.model}
-                onChange={(e) =>
-                  set('northSouth', {
-                    ...form.northSouth,
-                    model: e.target.value,
-                  })
-                }
-                placeholder="Model / SKU"
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="nsType">Switch type</label>
-              <input
-                id="nsType"
-                value={form.northSouth.type}
-                onChange={(e) =>
-                  set('northSouth', {
-                    ...form.northSouth,
-                    type: e.target.value,
-                  })
-                }
-                placeholder="Leaf / border SKU class (vendor-neutral)"
-              />
-            </div>
-            <div className="field span-3">
-              <label htmlFor="nsNotes">Notes</label>
-              <input
-                id="nsNotes"
-                value={form.northSouth.notes}
-                onChange={(e) =>
-                  set('northSouth', {
-                    ...form.northSouth,
-                    notes: e.target.value,
-                  })
-                }
-              />
-            </div>
-          </div>
-
-          <h3 className="panel-subhead">East-West</h3>
-          <div className="grid-3">
-            <div className="field">
-              <label htmlFor="ewLeaf">Leaf count</label>
-              <input
-                id="ewLeaf"
-                type="number"
-                min={0}
-                value={form.eastWest.leafCount}
-                onChange={(e) =>
-                  set('eastWest', {
-                    ...form.eastWest,
-                    leafCount: Number(e.target.value) || 0,
-                  })
-                }
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="ewSpine">Spine count</label>
-              <input
-                id="ewSpine"
-                type="number"
-                min={0}
-                value={form.eastWest.spineCount}
-                onChange={(e) =>
-                  set('eastWest', {
-                    ...form.eastWest,
-                    spineCount: Number(e.target.value) || 0,
-                  })
-                }
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="ewSuperSpine">Super Spine count</label>
-              <input
-                id="ewSuperSpine"
-                type="number"
-                min={0}
-                value={form.eastWest.superSpineCount}
-                onChange={(e) =>
-                  set('eastWest', {
-                    ...form.eastWest,
-                    superSpineCount: Number(e.target.value) || 0,
-                  })
-                }
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="ewManufacturer">Manufacturer</label>
-              <input
-                id="ewManufacturer"
-                value={form.eastWest.manufacturer}
-                onChange={(e) =>
-                  set('eastWest', {
-                    ...form.eastWest,
-                    manufacturer: e.target.value,
-                  })
-                }
-                placeholder="OEM / vendor"
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="ewModel">Switch model</label>
-              <input
-                id="ewModel"
-                value={form.eastWest.model}
-                onChange={(e) =>
-                  set('eastWest', {
-                    ...form.eastWest,
-                    model: e.target.value,
-                  })
-                }
-                placeholder="Model / SKU"
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="ewType">Switch type</label>
-              <input
-                id="ewType"
-                value={form.eastWest.type}
-                onChange={(e) =>
-                  set('eastWest', {
-                    ...form.eastWest,
-                    type: e.target.value,
-                  })
-                }
-                placeholder="IB or Ethernet/RoCEv2 leaf class"
-              />
-            </div>
-            <div className="field span-3">
-              <label htmlFor="ewNotes">Notes</label>
-              <input
-                id="ewNotes"
-                value={form.eastWest.notes}
-                onChange={(e) =>
-                  set('eastWest', {
-                    ...form.eastWest,
-                    notes: e.target.value,
-                  })
-                }
-              />
-            </div>
-          </div>
+          <SwitchPlanFields
+            idPrefix="ns"
+            title="North-South"
+            value={form.northSouth}
+            onChange={(northSouth) => set('northSouth', northSouth)}
+          />
+          <SwitchPlanFields
+            idPrefix="ew"
+            title="East-West"
+            value={form.eastWest}
+            onChange={(eastWest) => set('eastWest', eastWest)}
+          />
+          <SwitchPlanFields
+            idPrefix="mgmt"
+            title="Management"
+            value={form.management}
+            onChange={(management) => set('management', management)}
+          />
         </div>
 
         <div className="panel">
@@ -640,22 +531,6 @@ function SiteBodEditor() {
                   set('storage', {
                     ...form.storage,
                     nodeCount: Number(e.target.value) || 0,
-                  })
-                }
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="storCap">Storage capacity (PB)</label>
-              <input
-                id="storCap"
-                type="number"
-                min={0}
-                step={0.1}
-                value={form.storage.capacityPb}
-                onChange={(e) =>
-                  set('storage', {
-                    ...form.storage,
-                    capacityPb: Number(e.target.value) || 0,
                   })
                 }
               />
@@ -741,14 +616,6 @@ function SiteBodEditor() {
                   </option>
                 ))}
               </select>
-            </div>
-            <div className="field span-3">
-              <label htmlFor="notes">Notes</label>
-              <textarea
-                id="notes"
-                value={form.notes}
-                onChange={(e) => set('notes', e.target.value)}
-              />
             </div>
           </div>
         </div>
@@ -849,6 +716,136 @@ function SiteBodEditor() {
               )}
             </div>
           )}
+        </div>
+
+        <div className="panel" id="engineering-checks">
+          <h2>Engineering checks</h2>
+          <p className="panel-meta">
+            Design rules are the project standards, the canonical SU baselines,
+            and the equipment catalog. Calculations use the numbers already on
+            this site. A failure blocks approval.
+          </p>
+          <ul className="checks">
+            {evaluation.checks.map((item) => (
+              <li key={item.id} className={item.passed ? 'ok' : 'bad'}>
+                <span className="check-mark">{item.passed ? 'Pass' : 'Fail'}</span>
+                <span>
+                  <strong>{item.rule}</strong>
+                  <span className="check-detail">{item.detail}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <div className="panel" id="master-revision">
+          <h2>Master Basis of Design</h2>
+          <p className="panel-meta">
+            Revision is draft, issued, or approved. Approval records who
+            approved it and when. Approval stays closed while any check above
+            fails.
+          </p>
+          <p>
+            <span className={`badge revision-${form.status}`}>
+              {REVISION_LABEL[form.status]}
+            </span>
+            {form.status === 'approved' && form.approvedBy ? (
+              <span>
+                {' '}
+                Approved by {form.approvedBy}
+                {form.approvedAt ? ` · ${formatWhen(form.approvedAt)}` : ''}
+              </span>
+            ) : form.issuedAt ? (
+              <span> Issued {formatWhen(form.issuedAt)}</span>
+            ) : null}
+          </p>
+          {failureCount > 0 && (
+            <p className="check-detail">
+              {failureCount} {failureCount === 1 ? 'check fails' : 'checks fail'}.
+              Issue is allowed. Approval waits until every check passes.
+            </p>
+          )}
+          <div className="grid-3">
+            <div className="field span-2">
+              <label htmlFor="approvedBy">Approved by</label>
+              <input
+                id="approvedBy"
+                value={approver}
+                onChange={(e) => setApprover(e.target.value)}
+                placeholder="Name of the approver"
+                disabled={form.status === 'approved'}
+              />
+            </div>
+          </div>
+          <div className="actions" style={{ marginTop: '0.85rem' }}>
+            <button
+              type="button"
+              className="btn"
+              disabled={saving || form.status === 'issued'}
+              onClick={() =>
+                void persist({
+                  status: 'issued',
+                  issuedAt: form.issuedAt || new Date().toISOString(),
+                  approvedBy: '',
+                  approvedAt: '',
+                })
+              }
+            >
+              Issue
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={saving || failureCount > 0 || !approver.trim() || form.status === 'approved'}
+              onClick={() =>
+                void persist({
+                  status: 'approved',
+                  approvedBy: approver.trim(),
+                  approvedAt: new Date().toISOString(),
+                  issuedAt: form.issuedAt || new Date().toISOString(),
+                })
+              }
+            >
+              Approve
+            </button>
+            <button
+              type="button"
+              className="btn"
+              disabled={saving || form.status === 'draft'}
+              onClick={() => {
+                setApprover('');
+                void persist({
+                  status: 'draft',
+                  approvedBy: '',
+                  approvedAt: '',
+                });
+              }}
+            >
+              Return to draft
+            </button>
+          </div>
+          <div className="actions" style={{ marginTop: '0.85rem' }}>
+            {existing ? (
+              <>
+                <Link className="btn" to={`/sites/${existing.id}/facility`}>
+                  Facility package
+                </Link>
+                <Link className="btn" to={`/sites/${existing.id}/network`}>
+                  Network package
+                </Link>
+                <Link className="btn" to={`/sites/${existing.id}/deployment`}>
+                  Deployment package
+                </Link>
+                <Link className="btn" to={`/sites/${existing.id}/procurement`}>
+                  Procurement package
+                </Link>
+              </>
+            ) : (
+              <p className="panel-meta" style={{ margin: 0 }}>
+                Save the site BoD to open the four packages.
+              </p>
+            )}
+          </div>
         </div>
 
         <div className="actions">

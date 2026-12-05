@@ -65,6 +65,11 @@ export function useStoreActions() {
     deleteTemplate: (id: string) => run(() => repo.deleteTemplate(id)),
     saveStandards: (s: Parameters<typeof repo.saveStandards>[0]) =>
       run(() => repo.saveStandards(s)),
+    saveCatalog: async (items: Parameters<typeof repo.saveCatalog>[0]) => {
+      const result = await repo.saveCatalog(items);
+      publish();
+      return result;
+    },
     upsertSiteBod: async (input: Parameters<typeof repo.upsertSiteBod>[0]) => {
       const result = await repo.upsertSiteBod(input);
       publish();

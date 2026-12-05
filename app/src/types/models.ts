@@ -17,13 +17,60 @@ export interface CduVendorConvention {
 
 export type EwTechnology = 'InfiniBand' | 'Ethernet/RoCEv2' | 'Other';
 
-export type BodStatus =
-  | 'Draft'
-  | 'Planning'
-  | 'ARB pending'
-  | 'ARB approved'
-  | 'Issued for design'
-  | 'Issued for construction';
+/** Master Basis of Design revision. Replaces the ARB stub. */
+export type BodStatus = 'draft' | 'issued' | 'approved';
+
+export const REVISION_LABEL: Record<BodStatus, string> = {
+  draft: 'Draft',
+  issued: 'Issued',
+  approved: 'Approved',
+};
+
+/**
+ * What a catalog row counts. Quantities are derived from the site record.
+ * `gpuNodes` applies on Rack Server / HGX (nodes per SU). `gpuRacks` applies
+ * on Rack Scale (racks per SU). The other rail yields no quantity.
+ */
+export type CatalogQuantitySource =
+  | 'gpuNodes'
+  | 'gpuRacks'
+  | 'cpuNodes'
+  | 'cpuRacks'
+  | 'storageNodes'
+  | 'storageRacks'
+  | 'nsLeaf'
+  | 'nsSpine'
+  | 'nsSuperSpine'
+  | 'ewLeaf'
+  | 'ewSpine'
+  | 'ewSuperSpine'
+  | 'mgmtLeaf'
+  | 'mgmtSpine'
+  | 'mgmtSuperSpine'
+  | 'cdu'
+  | 'knownRacks'
+  | 'leafCables';
+
+/** Vendor-neutral equipment row. Edited under Standards; stored on the server. */
+export interface CatalogItem {
+  id: string;
+  role: string;
+  partNumber: string;
+  description: string;
+  quantitySource: CatalogQuantitySource;
+}
+
+export interface ValidationFailure {
+  id: string;
+  rule: string;
+  detail: string;
+}
+
+/** Snapshot written with the site on save. The form also evaluates live. */
+export interface SiteValidation {
+  checkedAt: string;
+  failures: ValidationFailure[];
+}
 
 export type ModuleId =
   | 'foundation'
@@ -169,7 +216,27 @@ export interface SiteBod {
   coolingMode: CoolingMode;
   coolant: string;
   cduTopology: CduTopology;
+  /** Master Basis of Design revision: draft, issued, or approved. */
   status: BodStatus;
+  /** Name of the person who approved this revision. Empty unless approved. */
+  approvedBy: string;
+  /** ISO time of approval. Empty unless approved. */
+  approvedAt: string;
+  /** ISO time the revision was issued. Empty while still draft. */
+  issuedAt: string;
+  /**
+   * Service-level requirement (availability, recovery, or the words the
+   * customer used). Site, platform, and capacity reuse the fields above.
+   */
+  sla: string;
+  /** Management plane switches. Same shape as North-South and East-West. */
+  management: NetworkSwitchPlan;
+  /** Rule failures at last save. Empty array when the saved record passed. */
+  validation: SiteValidation;
+  /**
+   * Unstructured requirements brief. This is the single free-text intake;
+   * module notes stay on CPU, storage, and the switch planes.
+   */
   notes: string;
   /**
    * Optional link/path to an existing BoD document (LAN share, URL, file path).
@@ -276,4 +343,6 @@ export interface AppStore {
   templates: BodTemplate[];
   siteBods: SiteBod[];
   rackMatrices: RackTypeMatrix[];
+  /** Server-backed equipment catalog. Defaults until the server answers. */
+  catalog: CatalogItem[];
 }

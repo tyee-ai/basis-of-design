@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { useAppStore, useSiteSync } from '../hooks/useStore';
+import { REVISION_LABEL } from '../types/models';
 
 export function Home() {
   const store = useAppStore();
@@ -28,8 +29,8 @@ export function Home() {
         <Link className="feature-link" to="/sites/new">
           <h2>Create site BoD</h2>
           <p>
-            Location, power, GPU family, SUs, North-South / East-West switches,
-            CPU, storage
+            Requirements, SU sizing, North-South / East-West / management,
+            then facility, network, deployment, and procurement packages
           </p>
         </Link>
         <Link className="feature-link" to="/sites/import">
@@ -42,7 +43,7 @@ export function Home() {
         <Link className="feature-link" to="/standards">
           <h2>Standards &amp; defaults</h2>
           <p>
-            Plane naming, SU baselines, Data Center Cooling (incl. RDHX), Power
+            Plane naming, SU baselines, cooling, power, and the equipment catalog
           </p>
         </Link>
         <Link className="feature-link" to="/rack-types">
@@ -55,9 +56,6 @@ export function Home() {
 
       <div className="workflow-strip">
         <strong>Workflow:</strong> {store.standards.workflowNote}
-        <span className="badge warn" style={{ marginLeft: '0.75rem' }}>
-          ARB — stub
-        </span>
       </div>
 
       <div className="section-title">
@@ -84,7 +82,9 @@ export function Home() {
               <div>
                 <h3>
                   {s.name || s.siteCode || 'Untitled'}{' '}
-                  <span className="badge">{s.status}</span>
+                  <span className={`badge revision-${s.status}`}>
+                    {REVISION_LABEL[s.status] ?? s.status}
+                  </span>
                 </h3>
                 <p>
                   {s.location || '—'} · {s.gpuFamily} · {s.suCount} SU

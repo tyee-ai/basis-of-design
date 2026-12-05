@@ -1,6 +1,6 @@
 import { blankSiteBod } from '../data/seed';
+import { migrateStatus } from './revision';
 import type {
-  BodStatus,
   CduTopology,
   CoolingMode,
   CpuPlan,
@@ -19,15 +19,6 @@ const CDU_TOPOLOGIES: CduTopology[] = [
   'perimeter',
   'none (air-only)',
 ];
-const STATUSES: BodStatus[] = [
-  'Draft',
-  'Planning',
-  'ARB pending',
-  'ARB approved',
-  'Issued for design',
-  'Issued for construction',
-];
-
 export interface ParsedSiteImport {
   site: Omit<SiteBod, 'id' | 'createdAt' | 'updatedAt'> & {
     id?: string;
@@ -134,12 +125,24 @@ export function normalizeSiteBod(
     ),
     northSouth: asSwitchPlan(raw.northSouth, base.northSouth),
     eastWest: asSwitchPlan(raw.eastWest, base.eastWest),
+    management: asSwitchPlan(raw.management, base.management),
     cpu: asCpu(raw.cpu, base.cpu),
     storage: asStorage(raw.storage, base.storage),
     coolingMode: pickEnum(raw.coolingMode, COOLING_MODES, base.coolingMode),
     coolant: asString(raw.coolant, base.coolant) || base.coolant,
     cduTopology: pickEnum(raw.cduTopology, CDU_TOPOLOGIES, base.cduTopology),
-    status: pickEnum(raw.status, STATUSES, base.status),
+    status: (() => {
+      const status = migrateStatus(raw.status);
+      const approvedBy = asString(raw.approvedBy, '').trim();
+      const approvedAt = asString(raw.approvedAt, '').trim();
+      if (status === 'approved' && (!approvedBy || !approvedAt)) return 'issued';
+      return status;
+    })(),
+    approvedBy: asString(raw.approvedBy, ''),
+    approvedAt: asString(raw.approvedAt, ''),
+    issuedAt: asString(raw.issuedAt, ''),
+    sla: asString(raw.sla, ''),
+    validation: base.validation,
     notes: asString(raw.notes, base.notes),
     artifactLink: asString(raw.artifactLink, ''),
     artifactFileName: asString(raw.artifactFileName, ''),
