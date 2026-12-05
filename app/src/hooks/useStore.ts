@@ -27,22 +27,29 @@ function publish() {
   emit();
 }
 
-void repo.startHydration().then(
-  () => {
-    syncState = { ready: true, error: null };
-    publish();
-  },
-  (err: unknown) => {
-    syncState = {
-      ready: true,
-      error:
-        err instanceof Error && err.message
-          ? err.message
-          : 'Could not load site BoDs from the server.',
-    };
-    publish();
-  },
-);
+let hydrationStarted = false;
+
+/** Load site BoDs and the equipment catalog after the session is confirmed. */
+export function beginSiteHydration(): void {
+  if (hydrationStarted) return;
+  hydrationStarted = true;
+  void repo.startHydration().then(
+    () => {
+      syncState = { ready: true, error: null };
+      publish();
+    },
+    (err: unknown) => {
+      syncState = {
+        ready: true,
+        error:
+          err instanceof Error && err.message
+            ? err.message
+            : 'Could not load site BoDs from the server.',
+      };
+      publish();
+    },
+  );
+}
 
 export function useAppStore(): AppStore {
   return useSyncExternalStore(subscribe, () => cache, () => cache);

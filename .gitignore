@@ -2,5 +2,10 @@
 # Anchored so app/src/data stays trackable.
 /data/
 
+# Local overrides for ports and login. Never commit a real password or hash.
+.env
+.env.*
+!.env.example
+
 __pycache__/
 *.pyc

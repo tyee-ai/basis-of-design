@@ -40,12 +40,16 @@ export interface ReachabilityPayload {
 
 export async function pingSession(): Promise<void> {
   try {
-    await fetch('/api/ping', {
+    const res = await fetch('/api/ping', {
       method: 'POST',
+      credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ sessionId: getOrCreateSessionId() }),
       keepalive: true,
     });
+    if (res.status === 401) {
+      window.location.assign('/login');
+    }
   } catch {
     // Offline / non-Docker local vite — ignore
   }
@@ -53,7 +57,14 @@ export async function pingSession(): Promise<void> {
 
 export async function fetchReachability(): Promise<ReachabilityPayload | null> {
   try {
-    const res = await fetch('/api/reachability', { cache: 'no-store' });
+    const res = await fetch('/api/reachability', {
+      cache: 'no-store',
+      credentials: 'same-origin',
+    });
+    if (res.status === 401) {
+      window.location.assign('/login');
+      return null;
+    }
     if (!res.ok) return null;
     return (await res.json()) as ReachabilityPayload;
   } catch {

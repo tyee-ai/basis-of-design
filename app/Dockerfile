@@ -34,6 +34,7 @@ ENV BOD_DATA_DIR=/var/lib/bod
 COPY nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=build /app/dist /usr/share/nginx/html
 COPY status_server.py /opt/bod/status_server.py
+COPY auth.py /opt/bod/auth.py
 COPY site_bod_store.py /opt/bod/site_bod_store.py
 COPY docker-entrypoint.sh /opt/bod/docker-entrypoint.sh
 RUN chmod +x /opt/bod/docker-entrypoint.sh /opt/bod/status_server.py

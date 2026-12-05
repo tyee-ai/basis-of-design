@@ -23,6 +23,8 @@ const ERRORS: Record<string, string> = {
   approval_requires_validation: 'Approval needs a validation result.',
   catalog_must_be_list: 'The equipment catalog could not be saved.',
   catalog_item_invalid: 'An equipment catalog row is missing a part number or quantity.',
+  unauthorized: 'Sign in required.',
+  invalid_credentials: 'That username or password is not recognized.',
 };
 
 async function readBody(res: Response): Promise<Record<string, unknown>> {
@@ -37,6 +39,12 @@ async function readBody(res: Response): Promise<Record<string, unknown>> {
 function fail(res: Response, body: Record<string, unknown>): Error {
   const code = typeof body.error === 'string' ? body.error : '';
   return new Error(ERRORS[code] || code || `Server request failed (${res.status})`);
+}
+
+function noteUnauthorized(res: Response): void {
+  if (res.status !== 401 || typeof window === 'undefined') return;
+  const here = `${window.location.pathname}${window.location.search}`;
+  window.location.assign(`/login?next=${encodeURIComponent(here)}`);
 }
 
 async function request(
@@ -58,6 +66,7 @@ async function request(
     throw new Error(NETWORK_ERROR);
   }
   const body = await readBody(res);
+  if (res.status === 401) noteUnauthorized(res);
   if (!res.ok) throw fail(res, body);
   return body;
 }
@@ -144,6 +153,7 @@ export async function migrateSiteBods(
     throw new Error(NETWORK_ERROR);
   }
   const body = await readBody(res);
+  if (res.status === 401) noteUnauthorized(res);
   if (res.status === 409) {
     return { ...asSnapshot(body), migrated: false };
   }
@@ -164,6 +174,7 @@ export async function downloadSiteArtifact(
   } catch {
     throw new Error(NETWORK_ERROR);
   }
+  if (res.status === 401) noteUnauthorized(res);
   if (!res.ok) {
     throw new Error('Could not download the file from the server.');
   }

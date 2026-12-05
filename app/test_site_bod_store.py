@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 import tempfile
 import threading
 import unittest
@@ -13,6 +14,7 @@ import urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
+import auth
 import status_server
 from site_bod_store import SiteBodError, SiteBodStore
 
@@ -227,16 +229,51 @@ class StoreTests(unittest.TestCase):
 class ApiTests(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
+        os.environ["BOD_AUTH_USERNAME"] = "tester"
+        os.environ["BOD_AUTH_PASSWORD_HASH"] = auth.format_password_hash(
+            "tester-secret",
+            salt=b"testsalt-value!!",
+            n=1024,
+        )
+        os.environ["BOD_AUTH_SESSION_SECRET"] = "test-session-secret"
+        os.environ["BOD_AUTH_SESSION_TTL_SEC"] = "43200"
         status_server.configure_store(SiteBodStore(self.tmp.name))
         self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), status_server.Handler)
         self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
         self.thread.start()
         self.base = f"http://127.0.0.1:{self.httpd.server_address[1]}"
+        self.cookie = self._login_cookie()
 
     def tearDown(self) -> None:
         self.httpd.shutdown()
         self.httpd.server_close()
         self.tmp.cleanup()
+
+    def _login_cookie(self) -> str:
+        req = urllib.request.Request(
+            self.base + "/api/login",
+            data=json.dumps({"username": "tester", "password": "tester-secret"}).encode(),
+            method="POST",
+            headers={"Content-Type": "application/json"},
+        )
+        with urllib.request.urlopen(req) as res:
+            header = res.headers.get("Set-Cookie") or ""
+        self.assertTrue(header.startswith("bod_session="))
+        self.assertIn("HttpOnly", header)
+        return header.split(";", 1)[0]
+
+    def _open(
+        self,
+        url: str,
+        *,
+        data: bytes | None = None,
+        method: str | None = None,
+        headers: dict[str, str] | None = None,
+    ):
+        hdrs = {"Cookie": self.cookie}
+        if headers:
+            hdrs.update(headers)
+        return urllib.request.urlopen(urllib.request.Request(url, data=data, method=method, headers=hdrs))
 
     def test_put_get_artifact_bytes(self) -> None:
         raw = b"PK\x03\x04http-roundtrip\x00\x01"
@@ -254,16 +291,15 @@ class ApiTests(unittest.TestCase):
                 "rackMatrix": {"id": "rack-bod-http1", "siteBodId": "bod-http1", "siteLabel": "HTTP1"},
             }
         ).encode("utf-8")
-        req = urllib.request.Request(
+        with self._open(
             self.base + "/api/site-bods/bod-http1",
             data=body,
             method="PUT",
             headers={"Content-Type": "application/json"},
-        )
-        with urllib.request.urlopen(req) as res:
+        ) as res:
             saved = json.loads(res.read().decode("utf-8"))
         self.assertEqual(saved["siteBod"]["artifactBinaryBase64"], base64.b64encode(raw).decode("ascii"))
-        with urllib.request.urlopen(self.base + "/api/site-bods/bod-http1/artifact") as res:
+        with self._open(self.base + "/api/site-bods/bod-http1/artifact") as res:
             downloaded = res.read()
             disposition = res.headers["Content-Disposition"]
         self.assertEqual(downloaded, raw)
@@ -273,26 +309,24 @@ class ApiTests(unittest.TestCase):
         self.assertNotIn(base64.b64encode(raw).decode("ascii"), record)
 
     def test_ping_still_works(self) -> None:
-        req = urllib.request.Request(
+        with self._open(
             self.base + "/api/ping",
             data=b'{"sessionId":"abc"}',
             method="POST",
             headers={"Content-Type": "application/json"},
-        )
-        with urllib.request.urlopen(req) as res:
+        ) as res:
             payload = json.loads(res.read().decode("utf-8"))
         self.assertTrue(payload["ok"])
         self.assertEqual(payload["sessionId"], "abc")
 
     def test_bad_id_rejected(self) -> None:
-        req = urllib.request.Request(
-            self.base + "/api/site-bods/migrate",
-            data=b'{"siteBod":{"name":"nope"}}',
-            method="PUT",
-            headers={"Content-Type": "application/json"},
-        )
         with self.assertRaises(urllib.error.HTTPError) as ctx:
-            urllib.request.urlopen(req)
+            self._open(
+                self.base + "/api/site-bods/migrate",
+                data=b'{"siteBod":{"name":"nope"}}',
+                method="PUT",
+                headers={"Content-Type": "application/json"},
+            )
         self.assertEqual(ctx.exception.code, 400)
 
 

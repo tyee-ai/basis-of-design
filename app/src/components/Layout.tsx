@@ -84,11 +84,39 @@ function NavGroup({ item }: { item: NavItem }) {
 }
 
 export function Layout() {
+  const [username, setUsername] = useState('');
+
+  useEffect(() => {
+    void fetch('/api/session', { cache: 'no-store', credentials: 'same-origin' })
+      .then(async (res) => {
+        if (!res.ok) return;
+        const data: unknown = await res.json();
+        if (
+          data &&
+          typeof data === 'object' &&
+          'username' in data &&
+          typeof data.username === 'string'
+        ) {
+          setUsername(data.username);
+        }
+      })
+      .catch(() => undefined);
+  }, []);
+
   useEffect(() => {
     void pingSession();
     const t = window.setInterval(() => void pingSession(), 60_000);
     return () => window.clearInterval(t);
   }, []);
+
+  async function onLogout() {
+    try {
+      await fetch('/api/logout', { method: 'POST', cache: 'no-store', credentials: 'same-origin' });
+    } catch {
+      // Leave the workspace even if the network call fails.
+    }
+    window.location.assign('/login');
+  }
 
   return (
     <div className="app-shell">
@@ -102,8 +130,14 @@ export function Layout() {
             <NavGroup key={item.to} item={item} />
           ))}
         </nav>
+        <div className="nav-session">
+          {username ? <div className="nav-user">Signed in as {username}</div> : null}
+          <button type="button" className="nav-logout" onClick={() => void onLogout()}>
+            Log out
+          </button>
+        </div>
         <div className="sidebar-foot">
-          <div>Site BoDs on this server · No sign-in</div>
+          <div>Site BoDs and catalog on this server</div>
           <div className="build-stamp" title={BUILD_TIME}>
             Build {formatBuildTime(BUILD_TIME)}
           </div>
