@@ -1,3 +1,4 @@
+import { readSiteCoolingFields } from '../data/cooling';
 import { blankEdgeNetwork, blankNetris, blankSiteBod } from '../data/seed';
 import { migrateSubnetVlans } from './subnetVlans';
 import { migrateSitePlatform } from './gpuPlatform';
@@ -193,6 +194,7 @@ export function normalizeSiteBod(
     coolingMode: pickEnum(raw.coolingMode, COOLING_MODES, base.coolingMode),
     coolant: asString(raw.coolant, base.coolant) || base.coolant,
     cduTopology: pickEnum(raw.cduTopology, CDU_TOPOLOGIES, base.cduTopology),
+    ...readSiteCoolingFields(raw),
     status: (() => {
       const status = migrateStatus(raw.status);
       const approvedBy = asString(raw.approvedBy, '').trim();

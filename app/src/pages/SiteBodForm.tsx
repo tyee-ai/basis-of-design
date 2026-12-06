@@ -13,9 +13,13 @@ import {
   siteRailForFamily,
 } from '../lib/gpuPlatform';
 import {
-  CDU_TOPOLOGIES,
   COOLING_MODES,
+  DEFAULT_END_OF_ROW_CDU_VENDORS,
+  DEFAULT_IN_RACK_CDU_VENDORS,
+  DEFAULT_RDHX_VENDOR,
+  SITE_CDU_TOPOLOGIES,
   coolingModeLabel,
+  readSiteCoolingFields,
 } from '../data/cooling';
 import {
   DOCX_MIME,
@@ -36,6 +40,7 @@ import {
   type CduTopology,
   type CoolingCapability,
   type CoolingMode,
+  type FeedSide,
   type EdgeScope,
   type NetrisDeployment,
   type ProjectType,
@@ -116,6 +121,44 @@ function RackQuantityInput({
 }
 const RACK_COOLINGS: RackCooling[] = ['liquid', 'hybrid', 'air'];
 
+function temperatureValue(value: number | null): string {
+  return value == null ? '' : String(value);
+}
+
+function parseTemperature(raw: string): number | null {
+  if (raw.trim() === '') return null;
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function FeedField({
+  id,
+  label,
+  value,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  value: FeedSide;
+  onChange: (next: FeedSide) => void;
+}) {
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      <select
+        id={id}
+        value={value}
+        required
+        onChange={(e) => onChange(e.target.value as FeedSide)}
+      >
+        {value === '' && <option value="">Select</option>}
+        <option value="top">Top</option>
+        <option value="bottom">Bottom</option>
+      </select>
+    </div>
+  );
+}
+
 function siteFields(
   site: SiteBod,
 ): Omit<SiteBod, 'id' | 'createdAt' | 'updatedAt'> {
@@ -156,6 +199,7 @@ function siteFields(
     coolingMode: site.coolingMode,
     coolant: site.coolant,
     cduTopology: site.cduTopology,
+    ...readSiteCoolingFields(site),
     status: site.status,
     approvedBy: site.approvedBy,
     approvedAt: site.approvedAt,
@@ -204,6 +248,9 @@ function SiteBodEditor() {
             ...blankSiteBod(defaultTemplate),
             coolant: store.standards.cooling.coolant,
             coolingMode: store.standards.cooling.coolingMode,
+            inRackCduVendors: DEFAULT_IN_RACK_CDU_VENDORS,
+            endOfRowCduVendors: DEFAULT_END_OF_ROW_CDU_VENDORS,
+            rdhxVendor: DEFAULT_RDHX_VENDOR,
           },
   );
   const [approver, setApprover] = useState(existing?.approvedBy ?? '');
@@ -1207,20 +1254,14 @@ function SiteBodEditor() {
         </FormPanel>
 
         <FormPanel id="panel-cooling" title="Cooling - Site Implementation">
-          <p className="panel-meta">
-            Modes include RDHX (vendor: {store.standards.cooling.rdhxVendor}).
-            CDU vendors —{' '}
-            {store.standards.cooling.cduVendors
-              .map((r) => `${r.topology}: ${r.vendors.join(' / ')}`)
-              .join('; ') || 'see Standards'}
-            .
-          </p>
+          <h3 className="panel-subhead">Coolant &amp; CDU</h3>
           <div className="grid-3">
             <div className="field">
-              <label htmlFor="cooling">Cooling mode</label>
+              <label htmlFor="cooling">Default cooling mode</label>
               <select
                 id="cooling"
                 value={form.coolingMode}
+                required
                 onChange={(e) =>
                   set('coolingMode', e.target.value as CoolingMode)
                 }
@@ -1237,25 +1278,202 @@ function SiteBodEditor() {
               <input
                 id="coolant"
                 value={form.coolant}
+                required
+                placeholder="e.g. PG25"
                 onChange={(e) => set('coolant', e.target.value)}
               />
             </div>
             <div className="field">
-              <label htmlFor="cdu">CDU topology</label>
+              <label htmlFor="cdu">Default CDU topology</label>
               <select
                 id="cdu"
                 value={form.cduTopology}
+                required
                 onChange={(e) =>
                   set('cduTopology', e.target.value as CduTopology)
                 }
               >
                 {form.cduTopology === '' && <option value="">Select</option>}
-                {CDU_TOPOLOGIES.map((c) => (
+                {SITE_CDU_TOPOLOGIES.map((c) => (
                   <option key={c} value={c}>
                     {c}
                   </option>
                 ))}
+                {form.cduTopology &&
+                  !SITE_CDU_TOPOLOGIES.includes(form.cduTopology) && (
+                    <option value={form.cduTopology}>{form.cduTopology}</option>
+                  )}
               </select>
+            </div>
+            <div className="field">
+              <label htmlFor="cduRedundancy">CDU redundancy</label>
+              <input
+                id="cduRedundancy"
+                value={form.cduRedundancy}
+                required
+                placeholder="e.g. N+1"
+                onChange={(e) => set('cduRedundancy', e.target.value)}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="coolantInlet">Coolant inlet (°C)</label>
+              <input
+                id="coolantInlet"
+                type="number"
+                value={temperatureValue(form.coolantInletC)}
+                required
+                placeholder="e.g. 25"
+                onChange={(e) => set('coolantInletC', parseTemperature(e.target.value))}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="coolantReturn">Return max (°C)</label>
+              <input
+                id="coolantReturn"
+                type="number"
+                value={temperatureValue(form.coolantReturnMaxC)}
+                required
+                placeholder="e.g. 45"
+                onChange={(e) =>
+                  set('coolantReturnMaxC', parseTemperature(e.target.value))
+                }
+              />
+            </div>
+          </div>
+
+          <h3 className="panel-subhead">CDU connection</h3>
+          <p className="panel-meta">
+            Connector or valve type, hose length, hose diameter, and whether
+            the connection is on the top or the bottom. Put the unit in the
+            length and diameter (for example 2 m, 1 in).
+          </p>
+          <div className="grid-3">
+            <div className="field">
+              <label htmlFor="cduConnector">Connector / valve type</label>
+              <input
+                id="cduConnector"
+                value={form.cduConnectorValveType}
+                required
+                placeholder="e.g. UQD, FD83"
+                onChange={(e) => set('cduConnectorValveType', e.target.value)}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="cduHoseLength">Hose length</label>
+              <input
+                id="cduHoseLength"
+                value={form.cduHoseLength}
+                required
+                placeholder="e.g. 2 m"
+                onChange={(e) => set('cduHoseLength', e.target.value)}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="cduHoseDiameter">Hose diameter</label>
+              <input
+                id="cduHoseDiameter"
+                value={form.cduHoseDiameter}
+                required
+                placeholder="e.g. 1 in"
+                onChange={(e) => set('cduHoseDiameter', e.target.value)}
+              />
+            </div>
+            <FeedField
+              id="cduConnection"
+              label="Connection"
+              value={form.cduConnection}
+              onChange={(cduConnection) => set('cduConnection', cduConnection)}
+            />
+          </div>
+
+          <h3 className="panel-subhead">CDU vendors by topology</h3>
+          <p className="panel-meta">
+            Locked convention: in-rack = Dell or Super Micro; end-of-row =
+            Vertiv; RDHX = Motivair. A new site starts with those values.
+            They stay editable on this site record.
+          </p>
+          <div className="grid-3">
+            <div className="field">
+              <label htmlFor="inRackVendors">In-rack vendors</label>
+              <input
+                id="inRackVendors"
+                value={form.inRackCduVendors}
+                required
+                placeholder="e.g. Dell, Super Micro"
+                onChange={(e) => set('inRackCduVendors', e.target.value)}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="endOfRowVendors">End-of-row vendors</label>
+              <input
+                id="endOfRowVendors"
+                value={form.endOfRowCduVendors}
+                required
+                placeholder="e.g. Vertiv"
+                onChange={(e) => set('endOfRowCduVendors', e.target.value)}
+              />
+            </div>
+          </div>
+
+          <h3 className="panel-subhead">RDHX</h3>
+          <p className="panel-meta">
+            Rear-door heat exchanger. Liquid feed and power feed are each top
+            or bottom.
+          </p>
+          <div className="grid-3">
+            <div className="field">
+              <label htmlFor="rdhxVendor">RDHX vendor</label>
+              <input
+                id="rdhxVendor"
+                value={form.rdhxVendor}
+                required
+                placeholder="e.g. Motivair"
+                onChange={(e) => set('rdhxVendor', e.target.value)}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="rdhxConnector">Connector type</label>
+              <input
+                id="rdhxConnector"
+                value={form.rdhxConnectorType}
+                required
+                placeholder="e.g. UQD"
+                onChange={(e) => set('rdhxConnectorType', e.target.value)}
+              />
+            </div>
+            <FeedField
+              id="rdhxLiquidFeed"
+              label="Liquid feed"
+              value={form.rdhxLiquidFeed}
+              onChange={(rdhxLiquidFeed) => set('rdhxLiquidFeed', rdhxLiquidFeed)}
+            />
+            <FeedField
+              id="rdhxPowerFeed"
+              label="Power feed"
+              value={form.rdhxPowerFeed}
+              onChange={(rdhxPowerFeed) => set('rdhxPowerFeed', rdhxPowerFeed)}
+            />
+          </div>
+
+          <h3 className="panel-subhead">Air cooling</h3>
+          <div className="grid-3">
+            <div className="field">
+              <label htmlFor="airInlet">Inlet temperature</label>
+              <input
+                id="airInlet"
+                value={form.airInletTemperature}
+                required
+                onChange={(e) => set('airInletTemperature', e.target.value)}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="airCfm">CFM requirements</label>
+              <input
+                id="airCfm"
+                value={form.airCfmRequirements}
+                required
+                onChange={(e) => set('airCfmRequirements', e.target.value)}
+              />
             </div>
           </div>
         </FormPanel>

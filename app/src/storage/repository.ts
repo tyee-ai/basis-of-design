@@ -1,4 +1,5 @@
 import { defaultCatalog, isQuantitySource } from '../data/catalog';
+import { readSiteCoolingFields } from '../data/cooling';
 import {
   blankEdgeNetwork,
   blankNetworkSwitchPlan,
@@ -260,6 +261,7 @@ function migrateSiteBods(siteBods: SiteBod[]): SiteBod[] {
       }),
       coolingMode,
       cduTopology,
+      ...readSiteCoolingFields(s),
       cpu: {
         nodeCount:
           typeof s.cpu?.nodeCount === 'number' && Number.isFinite(s.cpu.nodeCount)

@@ -64,8 +64,46 @@ export type CoolingMode = 'liquid' | 'air' | 'hybrid' | 'rdhx';
 /** Empty until a site chooses one. Standards may still store a project default. */
 export type CduTopology = '' | 'in-rack' | 'end-of-row' | 'perimeter' | 'none (air-only)';
 
-/** Top or bottom connection / feed. Empty until the project sets it. */
+/** Top or bottom connection / feed. Empty until the site sets it. */
 export type FeedSide = 'top' | 'bottom' | '';
+
+/**
+ * Cooling - Site Implementation fields beyond mode, coolant, and CDU topology.
+ * Older records leave these empty. A new site starts the vendor fields at the
+ * locked convention (in-rack Dell / Super Micro, end-of-row Vertiv, RDHX Motivair).
+ */
+export interface SiteCoolingImplementation {
+  /** Example N+1. Empty until this site fills it. */
+  cduRedundancy: string;
+  /** Coolant inlet in °C. Null until this site fills it. */
+  coolantInletC: number | null;
+  /** Maximum coolant return in °C. Null until this site fills it. */
+  coolantReturnMaxC: number | null;
+  /** CDU connector or valve type. Empty until filled. Example UQD, FD83. */
+  cduConnectorValveType: string;
+  /** CDU hose length, with the unit in the value (for example "2 m"). */
+  cduHoseLength: string;
+  /** CDU hose diameter, with the unit in the value (for example "1 in"). */
+  cduHoseDiameter: string;
+  /** CDU connection side. Empty until chosen. */
+  cduConnection: FeedSide;
+  /** In-rack CDU vendors for this site. Empty on older records. */
+  inRackCduVendors: string;
+  /** End-of-row CDU vendors for this site. Empty on older records. */
+  endOfRowCduVendors: string;
+  /** RDHX vendor for this site. Empty on older records. */
+  rdhxVendor: string;
+  /** RDHX connector type. Empty until filled. Example UQD. */
+  rdhxConnectorType: string;
+  /** RDHX liquid supply side. Empty until chosen. */
+  rdhxLiquidFeed: FeedSide;
+  /** RDHX power feed side. Empty until chosen. */
+  rdhxPowerFeed: FeedSide;
+  /** Air-cooling inlet temperature. Empty until filled. */
+  airInletTemperature: string;
+  /** Air-cooling CFM requirements. Empty until filled. */
+  airCfmRequirements: string;
+}
 
 /** Locked project vendors by CDU topology (standards / site fill). */
 export interface CduVendorConvention {
@@ -302,7 +340,7 @@ export const PROJECT_TYPES = ['New', 'Refit', 'Move', 'Expand'] as const;
 export type ProjectType = (typeof PROJECT_TYPES)[number] | '';
 
 /** Site / cluster BoD — Project field model from the site input form. */
-export interface SiteBod {
+export interface SiteBod extends SiteCoolingImplementation {
   id: string;
   templateId: string;
   name: string;
