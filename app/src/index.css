@@ -835,12 +835,13 @@ table.data td.row-label {
 }
 
 .check-mark {
-  flex: 0 0 3.2rem;
-  font-size: 0.72rem;
+  flex: 0 0 11rem;
+  font-size: 0.78rem;
   font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  letter-spacing: 0;
+  text-transform: none;
   padding-top: 0.15rem;
+  white-space: nowrap;
 }
 
 .checks li.ok .check-mark {
@@ -849,6 +850,10 @@ table.data td.row-label {
 
 .checks li.bad .check-mark {
   color: var(--danger);
+}
+
+.checks li.incomplete .check-mark {
+  color: var(--warn);
 }
 
 .check-detail {

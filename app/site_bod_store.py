@@ -509,7 +509,9 @@ def canonical_failures(record: dict) -> list[dict]:
     if needs_fluid and not coolant.strip():
         add("coolant", "Coolant", "Coolant is required for liquid, hybrid, and RDHX.")
     cdu = record.get("cduTopology") if isinstance(record.get("cduTopology"), str) else ""
-    if needs_fluid and cdu == "none (air-only)":
+    if not cdu.strip():
+        add("cdu", "CDU", "Select a CDU topology.")
+    elif needs_fluid and cdu == "none (air-only)":
         add("cdu", "CDU", "CDU topology is required for liquid, hybrid, and RDHX.")
     if _leaf(record, "northSouth") < 1:
         add("ns-leaf", "North-South connectivity", "North-South leaf count must be at least 1.")
