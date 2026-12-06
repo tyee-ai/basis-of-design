@@ -856,6 +856,19 @@ table.data td.row-label {
   color: var(--warn);
 }
 
+.checks li.highlighted {
+  background: rgba(155, 44, 44, 0.1);
+  box-shadow: inset 4px 0 0 var(--danger);
+  border-radius: 4px;
+  padding: 0.55rem 0.55rem 0.55rem 0.7rem;
+  margin: 0.2rem 0;
+}
+
+.checks li.incomplete.highlighted {
+  background: rgba(154, 91, 18, 0.16);
+  box-shadow: inset 4px 0 0 var(--warn);
+}
+
 .check-detail {
   display: block;
 }
