@@ -252,7 +252,60 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(site["northSouth"]["leafCount"], 0)
         self.assertEqual(site["hgxNodeCount"], 72)
         self.assertEqual(site["gpuCount"], 576)
+        self.assertEqual(site["projectType"], "")
+        self.assertEqual(site["projectDetail"], "")
         self.assertEqual(site["id"], "bod-partial")
+
+    def test_project_scope_persists_and_older_records_stay_empty(self) -> None:
+        saved = self.store.upsert(
+            "bod-scope",
+            {
+                "name": "Scope",
+                "projectType": "Refit",
+                "projectDetail": "Replace the hall cooling loop.",
+            },
+            artifact=None,
+            rack=None,
+        )
+        site = saved["siteBod"]
+        self.assertEqual(site["projectType"], "Refit")
+        self.assertEqual(site["projectDetail"], "Replace the hall cooling loop.")
+        record_path = Path(self.tmp.name) / "site-bods" / "bod-scope" / "record.json"
+        on_disk = json.loads(record_path.read_text(encoding="utf-8"))
+        self.assertEqual(on_disk["projectType"], "Refit")
+        self.assertEqual(on_disk["projectDetail"], "Replace the hall cooling loop.")
+        again = SiteBodStore(self.tmp.name).snapshot()
+        found = next(row for row in again["siteBods"] if row["id"] == "bod-scope")
+        self.assertEqual(found["projectType"], "Refit")
+        self.assertEqual(found["projectDetail"], "Replace the hall cooling loop.")
+
+        rejected = self.store.upsert(
+            "bod-scope-bad",
+            {"name": "Bad type", "projectType": "Upgrade", "projectDetail": 12},
+            artifact=None,
+            rack=None,
+        )
+        self.assertEqual(rejected["siteBod"]["projectType"], "")
+        self.assertEqual(rejected["siteBod"]["projectDetail"], "")
+
+        folder = Path(self.tmp.name) / "site-bods" / "bod-old"
+        folder.mkdir(parents=True)
+        (folder / "record.json").write_text(
+            json.dumps(
+                {"id": "bod-old", "name": "Before project scope", "siteCode": "OLD1"}
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+        opened = SiteBodStore(self.tmp.name).snapshot()
+        old = next(row for row in opened["siteBods"] if row["id"] == "bod-old")
+        self.assertEqual(old["name"], "Before project scope")
+        self.assertEqual(old["siteCode"], "OLD1")
+        self.assertEqual(old["projectType"], "")
+        self.assertEqual(old["projectDetail"], "")
+        raw = json.loads((folder / "record.json").read_text(encoding="utf-8"))
+        self.assertNotIn("projectType", raw)
+        self.assertNotIn("projectDetail", raw)
 
     def test_cpu_storage_vendor_version_and_total_pb_persist(self) -> None:
         saved = self.store.upsert(

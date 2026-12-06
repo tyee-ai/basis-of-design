@@ -297,11 +297,19 @@ export interface NetrisPlan {
   notes: string;
 }
 
+/** Type of project on the Project Scope panel. Empty until chosen. */
+export const PROJECT_TYPES = ['New', 'Refit', 'Move', 'Expand'] as const;
+export type ProjectType = (typeof PROJECT_TYPES)[number] | '';
+
 /** Site / cluster BoD — Project field model from the site input form. */
 export interface SiteBod {
   id: string;
   templateId: string;
   name: string;
+  /** Type of project. Empty until chosen, including on older records. */
+  projectType: ProjectType;
+  /** Free-text detail of the project. Empty until written. */
+  projectDetail: string;
   siteCode: string;
   location: string;
   powerBudgetMw: number;
