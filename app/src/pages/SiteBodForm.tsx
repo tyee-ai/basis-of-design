@@ -1673,10 +1673,10 @@ function SiteBodEditor() {
         <div className="panel" id="engineering-checks">
           <h2>Engineering checks</h2>
           <p className="panel-meta">
-            Design rules are the project standards, the canonical SU baselines,
-            and the equipment catalog. Each item is pass when the value matches,
-            fail when a value is present and does not match, or failed - incomplete
-            when nothing is entered. Approval stays closed until every item is pass.
+            One line for each section on this form. A line is pass when that
+            section has valid data, fail when the data does not match the
+            standard, or failed - incomplete when nothing is entered. Approval
+            stays closed until every line is pass.
           </p>
           <ul className="checks">
             {evaluation.checks.map((item) => (

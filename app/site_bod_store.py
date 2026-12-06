@@ -452,78 +452,615 @@ def _match_baseline(family: str, rail: str):
     return None
 
 
-def canonical_failures(record: dict) -> list[dict]:
-    """Rules the server enforces before a site can be approved."""
-    failures: list[dict] = []
+def _text_state(value: object) -> str:
+    return "valid" if isinstance(value, str) and value.strip() else "empty"
 
-    def add(rule_id: str, rule: str, detail: str) -> None:
-        failures.append({"id": rule_id, "rule": rule, "detail": detail})
 
-    site_code = record.get("siteCode") if isinstance(record.get("siteCode"), str) else ""
-    location = record.get("location") if isinstance(record.get("location"), str) else ""
-    if not site_code.strip() or not location.strip():
-        add("site", "Site", "Site code and location are both required.")
+def _choice_state(value: object, options: tuple[str, ...] | frozenset[str]) -> str:
+    if not isinstance(value, str) or not value.strip():
+        return "empty"
+    return "valid" if value in options else "invalid"
+
+
+def _min_count_state(value: object, minimum: int) -> str:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value == 0:
+        return "empty"
+    if value < minimum:
+        return "invalid"
+    return "valid"
+
+
+def _positive_state(value: object) -> str:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value == 0:
+        return "empty"
+    if value < 0:
+        return "invalid"
+    return "valid"
+
+
+def _temperature_state(value: object) -> str:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return "empty"
+    return "valid"
+
+
+def _url_state(value: object) -> str:
+    if not isinstance(value, str) or not value.strip():
+        return "empty"
+    text = value.strip()
+    parsed = urlparse(text)
+    if (
+        _HTTP_URL_RE.match(text)
+        and parsed.scheme.lower() in ("http", "https")
+        and parsed.netloc
+    ):
+        return "valid"
+    return "invalid"
+
+
+def _keep(state: str, problems: list[str], message: str) -> str:
+    if state != "valid":
+        problems.append(message)
+    return state
+
+
+def _section(
+    failures: list[dict],
+    rule_id: str,
+    rule: str,
+    states: list[str],
+    problems: list[str],
+) -> None:
+    if not states or all(state == "empty" for state in states):
+        failures.append(
+            {"id": rule_id, "rule": rule, "detail": "Nothing is entered in this section."}
+        )
+        return
+    if all(state == "valid" for state in states):
+        return
+    detail = " ".join(dict.fromkeys(problems)) or "This section does not match the standard."
+    failures.append({"id": rule_id, "rule": rule, "detail": detail})
+
+
+def _family_state(family: str) -> str:
+    if not family.strip():
+        return "empty"
+    return "valid" if _gpu_family_matches(family) else "invalid"
+
+
+def _gpu_count_state(record: dict, family_state: str) -> str:
+    if family_state == "empty":
+        return "empty"
+    if family_state != "valid":
+        return "invalid"
     family = record.get("gpuFamily") if isinstance(record.get("gpuFamily"), str) else ""
     rail = record.get("gpuRail") if isinstance(record.get("gpuRail"), str) else ""
-    if not family.strip() or rail not in _SITE_RAILS:
-        add("platform", "Platform", "GPU family and rail are required.")
-    power = record.get("powerBudgetMw")
-    if isinstance(power, bool) or not isinstance(power, (int, float)) or power <= 0:
-        add("capacity-power", "Capacity — power", "Power budget must be greater than 0 MW.")
-    storage = record.get("storage") if isinstance(record.get("storage"), dict) else {}
-    cpu = record.get("cpu") if isinstance(record.get("cpu"), dict) else {}
-    stor_nodes = _as_int(storage.get("nodeCount"))
-    stor_cap = storage.get("capacityPb")
-    if stor_nodes > 0 and (
-        isinstance(stor_cap, bool) or not isinstance(stor_cap, (int, float)) or stor_cap <= 0
-    ):
-        add(
-            "capacity-storage",
-            "Total storage (PB)",
-            "Total storage in PB is required when storage nodes are set.",
-        )
-    sla = record.get("sla") if isinstance(record.get("sla"), str) else ""
-    if not sla.strip():
-        add("sla", "SLA", "SLA is required.")
-    su = record.get("suCount")
-    if isinstance(su, bool) or not isinstance(su, (int, float)) or su < 1:
-        add("su-count", "SU count", "SU count must be at least 1.")
+    kind = _family_kind(family) or _kind_from_rail(rail)
+    kept = record.get("gpuCountKept") is True
+    if not kept and kind == "hgx" and "hgxNodeCount" in record:
+        nodes = _opt_int(record.get("hgxNodeCount"))
+        if nodes is None:
+            return "empty"
+        return "valid" if nodes > 0 else "invalid"
+    if not kept and kind == "rack" and "nvl72RackCount" in record:
+        racks = _opt_int(record.get("nvl72RackCount"))
+        if racks is None:
+            return "empty"
+        return "valid" if racks > 0 else "invalid"
+    gpu = _opt_int(record.get("gpuCount"))
+    if gpu is None:
+        return "empty"
+    return "valid" if gpu > 0 else "invalid"
+
+
+def _baseline_state(record: dict, family_state: str) -> str:
+    family = record.get("gpuFamily") if isinstance(record.get("gpuFamily"), str) else ""
+    rail = record.get("gpuRail") if isinstance(record.get("gpuRail"), str) else ""
     override = record.get("suBaselineOverride") if isinstance(record.get("suBaselineOverride"), str) else ""
-    if _match_baseline(family, _canonical_rail(family, rail)) is None and not override.strip():
-        add(
-            "su-baseline",
-            "Canonical SU baseline",
-            "Choose a documented GPU family or record a foundation override. SU sizes are not invented.",
-        )
-    gpu = record.get("gpuCount")
-    gpu_ok = not isinstance(gpu, bool) and isinstance(gpu, (int, float)) and gpu > 0
-    if not _gpu_family_matches(family) or not gpu_ok:
-        detail = (
-            "GPU family must match HGX (H100, H200, B200, B300) or NVL72 (GB300, Vera Rubin)."
-            if not _gpu_family_matches(family)
-            else "Enter Node counts for HGX or NVL72."
-        )
-        add("gpu-count", "GPU count", detail)
-    cooling = record.get("coolingMode") if isinstance(record.get("coolingMode"), str) else ""
-    needs_fluid = cooling in ("liquid", "hybrid", "rdhx")
-    coolant = record.get("coolant") if isinstance(record.get("coolant"), str) else ""
-    if needs_fluid and not coolant.strip():
-        add("coolant", "Coolant", "Coolant is required for liquid, hybrid, and RDHX.")
+    if _match_baseline(family, _canonical_rail(family, rail)) is not None or override.strip():
+        return "valid"
+    return "invalid" if family_state == "valid" else "empty"
+
+
+def _rail_state(family: str, family_state: str, rail: str) -> str:
+    if family_state == "empty":
+        return "empty"
+    if family_state != "valid":
+        return "valid"
+    if not rail.strip():
+        return "empty"
+    if rail in (_site_rail(family, rail), _canonical_rail(family, rail)):
+        return "valid"
+    return "invalid"
+
+
+def _leaf_state(record: dict, key: str) -> str:
+    block = record.get(key)
+    if not isinstance(block, dict):
+        return "empty"
+    return _min_count_state(block.get("leafCount"), 1)
+
+
+def _ipv4_cidr(value: str) -> bool:
+    match = re.fullmatch(r"(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})/(\d{1,2})", value.strip())
+    if not match:
+        return False
+    octets = [int(match.group(index)) for index in range(1, 5)]
+    prefix = int(match.group(5))
+    return all(octet <= 255 for octet in octets) and prefix <= 32
+
+
+def _vlan_ok(value: str) -> bool:
+    if not re.fullmatch(r"\d{1,4}", value.strip()):
+        return False
+    number = int(value)
+    return 1 <= number <= 4094
+
+
+def _subnet_group_state(lines: object) -> str:
+    if not isinstance(lines, list):
+        return "empty"
+    present: list[str] = []
+    for line in lines:
+        row = line if isinstance(line, dict) else {}
+        subnet = row.get("subnet") if isinstance(row.get("subnet"), str) else ""
+        vlan = row.get("vlan") if isinstance(row.get("vlan"), str) else ""
+        subnet = subnet.strip()
+        vlan = vlan.strip()
+        if not subnet and not vlan:
+            continue
+        if subnet and vlan and _ipv4_cidr(subnet) and _vlan_ok(vlan):
+            present.append("valid")
+        else:
+            present.append("invalid")
+    if not present:
+        return "empty"
+    return "valid" if all(state == "valid" for state in present) else "invalid"
+
+
+def _subnet_group_problem(label: str, lines: object) -> str:
+    rows = lines if isinstance(lines, list) else []
+    for line in rows:
+        row = line if isinstance(line, dict) else {}
+        subnet = row.get("subnet") if isinstance(row.get("subnet"), str) else ""
+        vlan = row.get("vlan") if isinstance(row.get("vlan"), str) else ""
+        subnet = subnet.strip()
+        vlan = vlan.strip()
+        if not subnet and not vlan:
+            continue
+        if not subnet or not vlan:
+            return f"{label} needs both an IP subnet and a VLAN."
+        if not _ipv4_cidr(subnet):
+            return f"{label} subnet must be an IPv4 CIDR, such as 10.0.0.0/24."
+        if not _vlan_ok(vlan):
+            return f"{label} VLAN must be a number from 1 to 4094."
+    return f"{label} needs an IP subnet and a VLAN."
+
+
+def _needs_fluid(mode: str) -> bool:
+    return mode in ("liquid", "hybrid", "rdhx")
+
+
+def _cdu_state(mode: str, cdu: object) -> str:
+    if not isinstance(cdu, str) or not cdu.strip():
+        return "empty"
+    if cdu not in ("in-rack", "end-of-row", "perimeter", "none (air-only)"):
+        return "invalid"
+    if _needs_fluid(mode) and cdu == "none (air-only)":
+        return "invalid"
+    return "valid"
+
+
+def canonical_failures(record: dict) -> list[dict]:
+    """One failure per site-form section that is not pass.
+
+    Pass is valid data. Fail is data that misses the standard.
+    An empty section is failed - incomplete and still blocks approval.
+    """
+    failures: list[dict] = []
+    family = record.get("gpuFamily") if isinstance(record.get("gpuFamily"), str) else ""
+    rail = record.get("gpuRail") if isinstance(record.get("gpuRail"), str) else ""
+    mode = record.get("coolingMode") if isinstance(record.get("coolingMode"), str) else ""
     cdu = record.get("cduTopology") if isinstance(record.get("cduTopology"), str) else ""
+    family_state = _family_state(family)
+
+    info_problems: list[str] = []
+    _section(
+        failures,
+        "site-information",
+        "Site Information",
+        [
+            _keep(_text_state(record.get("siteCode")), info_problems, "Site code is required."),
+            _keep(_text_state(record.get("location")), info_problems, "Site location is required."),
+            _keep(
+                _positive_state(record.get("powerBudgetMw")),
+                info_problems,
+                "Power budget must be greater than 0 MW.",
+            ),
+            _keep(
+                _choice_state(record.get("coolingCapability"), _COOLING_CAPABILITIES),
+                info_problems,
+                "Cooling capability must be liquid, liquid/air, or air.",
+            ),
+            _keep(_text_state(record.get("sla")), info_problems, "SLA is required."),
+        ],
+        info_problems,
+    )
+
+    name_problems: list[str] = []
+    _section(
+        failures,
+        "site-project-name",
+        "Site Project Name",
+        [
+            _keep(_text_state(record.get("templateId")), name_problems, "Template is required."),
+            _keep(_text_state(record.get("name")), name_problems, "Project / BoD name is required."),
+        ],
+        name_problems,
+    )
+
+    scope_problems: list[str] = []
+    _section(
+        failures,
+        "project-scope",
+        "Project Scope",
+        [
+            _keep(
+                _choice_state(record.get("projectType"), _PROJECT_TYPES),
+                scope_problems,
+                "Type of project must be New, Refit, Move, or Expand.",
+            ),
+            _keep(
+                _choice_state(record.get("targetUse"), _TARGET_USES),
+                scope_problems,
+                "Target use must be Eng/dev, Reserved, On Demand, or Lightning Platform.",
+            ),
+            _keep(_text_state(record.get("projectDetail")), scope_problems, "Project detail is required."),
+        ],
+        scope_problems,
+    )
+
+    doc_labels = (
+        ("rackElevation", "Rack Elevation"),
+        ("rackLayout", "Rack Layout"),
+        ("p2pMatrix", "P2P Matrix"),
+    )
+    doc_problems: list[str] = []
+    doc_states: list[str] = []
+    for key, label in doc_labels:
+        state = _url_state(record.get(key))
+        message = (
+            f"{label} must be an http or https URL."
+            if state == "invalid"
+            else f"{label} is required."
+        )
+        doc_states.append(_keep(state, doc_problems, message))
+    _section(failures, "project-documentation", "Project documentation", doc_states, doc_problems)
+
+    gpu_problems: list[str] = []
+    gpu_count_state = _gpu_count_state(record, family_state)
+    gpu_states = [
+        _keep(
+            family_state,
+            gpu_problems,
+            "GPU family must match HGX (H100, H200, B200, B300) or NVL72 (GB300, Vera Rubin)."
+            if family_state == "invalid"
+            else "GPU family is required.",
+        ),
+        _keep(
+            _rail_state(family, family_state, rail),
+            gpu_problems,
+            "GPU rail must follow the GPU family.",
+        ),
+        _keep(
+            _choice_state(record.get("oemOdm"), _OEM_ODM),
+            gpu_problems,
+            "OEM/ODM must be Dell, SuperMicro, HPE, Lenovo, or ODM.",
+        ),
+        _keep(
+            _min_count_state(record.get("suCount"), 1),
+            gpu_problems,
+            "SU count must be at least 1.",
+        ),
+        _keep(
+            _baseline_state(record, family_state),
+            gpu_problems,
+            "Choose a documented GPU family or record a foundation override. SU sizes are not invented.",
+        ),
+        gpu_count_state
+        if family_state != "valid"
+        else _keep(gpu_count_state, gpu_problems, "Enter Node counts for HGX or NVL72."),
+    ]
+    _section(failures, "gpu-family", "GPU Family", gpu_states, gpu_problems)
+
+    switch_problems: list[str] = []
+    switch_states = [
+        _keep(
+            _leaf_state(record, "northSouth"),
+            switch_problems,
+            "North-South leaf count must be at least 1.",
+        ),
+        _keep(
+            _leaf_state(record, "eastWest"),
+            switch_problems,
+            "East-West leaf count must be at least 1.",
+        ),
+        _keep(
+            _leaf_state(record, "management"),
+            switch_problems,
+            "Management leaf count must be at least 1.",
+        ),
+        _keep(
+            _choice_state(record.get("eastWestFabric"), _FABRICS),
+            switch_problems,
+            "East-West fabric must be InfiniBand or RoCEv2.",
+        ),
+    ]
+    _section(failures, "network-switches", "Network switches", switch_states, switch_problems)
+
+    subnets = record.get("subnetVlans") if isinstance(record.get("subnetVlans"), dict) else {}
+    subnet_labels = (
+        ("frontEnd", "Front End"),
+        ("services", "Services"),
+        ("storage", "Storage"),
+        ("backend", "Backend"),
+        ("management", "Management"),
+    )
+    subnet_problems: list[str] = []
+    subnet_states = [
+        _keep(
+            _subnet_group_state(subnets.get(key)),
+            subnet_problems,
+            _subnet_group_problem(label, subnets.get(key)),
+        )
+        for key, label in subnet_labels
+    ]
+    _section(failures, "ip-subnet-vlan", "IP Subnet and VLAN", subnet_states, subnet_problems)
+
+    cpu = record.get("cpu") if isinstance(record.get("cpu"), dict) else {}
+    storage = record.get("storage") if isinstance(record.get("storage"), dict) else {}
+    cpu_problems: list[str] = []
+    _section(
+        failures,
+        "cpu-storage",
+        "CPU & storage",
+        [
+            _keep(_min_count_state(cpu.get("nodeCount"), 1), cpu_problems, "CPU nodes are required."),
+            _keep(
+                _min_count_state(cpu.get("rackCount"), 1),
+                cpu_problems,
+                "CPU racks are required when CPU nodes are set.",
+            ),
+            _keep(_text_state(cpu.get("vendor")), cpu_problems, "CPU vendor is required."),
+            _keep(
+                _text_state(cpu.get("currentStandardVersion")),
+                cpu_problems,
+                "CPU current standard version is required.",
+            ),
+            _keep(
+                _min_count_state(storage.get("nodeCount"), 1),
+                cpu_problems,
+                "Storage nodes are required.",
+            ),
+            _keep(
+                _min_count_state(storage.get("rackCount"), 1),
+                cpu_problems,
+                "Storage racks are required when storage nodes are set.",
+            ),
+            _keep(
+                _positive_state(storage.get("capacityPb")),
+                cpu_problems,
+                "Total storage in PB is required when storage nodes are set.",
+            ),
+            _keep(_text_state(storage.get("vendor")), cpu_problems, "Storage vendor is required."),
+            _keep(
+                _text_state(storage.get("currentStandardVersion")),
+                cpu_problems,
+                "Storage current standard version is required.",
+            ),
+        ],
+        cpu_problems,
+    )
+
+    def scoped(rule_id: str, rule: str, block: dict, rest: list[tuple[str, str]]) -> None:
+        scope = block.get("scope") if isinstance(block.get("scope"), str) else ""
+        scope_state = _choice_state(scope, _EDGE_SCOPES)
+        if scope_state == "valid" and scope == "Not in scope":
+            return
+        rest_states = [state for state, _message in rest]
+        if scope_state == "empty" and all(state == "empty" for state in rest_states):
+            failures.append(
+                {"id": rule_id, "rule": rule, "detail": "Nothing is entered in this section."}
+            )
+            return
+        problems: list[str] = []
+        states = [
+            _keep(
+                scope_state,
+                problems,
+                "Scope does not match the standard."
+                if scope_state == "invalid"
+                else "Scope is required.",
+            ),
+            *[_keep(state, problems, message) for state, message in rest],
+        ]
+        _section(failures, rule_id, rule, states, problems)
+
+    edge = record.get("edgeNetwork") if isinstance(record.get("edgeNetwork"), dict) else {}
+    scoped(
+        "edge-network",
+        "Edge Network",
+        edge,
+        [
+            (_text_state(edge.get("role")), "Edge role is required."),
+            (_text_state(edge.get("technology")), "Edge technology is required."),
+            (_text_state(edge.get("topology")), "Edge topology is required."),
+            (_min_count_state(edge.get("rackCount"), 1), "Edge rack count must be at least 1."),
+        ],
+    )
+    netris = record.get("netris") if isinstance(record.get("netris"), dict) else {}
+    scoped(
+        "netris",
+        "Netris",
+        netris,
+        [
+            (_text_state(netris.get("version")), "Netris version is required."),
+            (
+                _choice_state(netris.get("deployment"), _NETRIS_DEPLOYMENTS),
+                "Netris deployment must be HA cluster, appliance pair, cloud-hosted, or other.",
+            ),
+            (
+                _min_count_state(netris.get("controllerCount"), 1),
+                "Netris controller count must be at least 1.",
+            ),
+            (_text_state(netris.get("placement")), "Netris placement is required."),
+        ],
+    )
+
+    racks = record.get("racks")
+    if not isinstance(racks, dict):
+        _section(failures, "racks", "Racks", ["empty"], [])
+    else:
+        rack_problems: list[str] = []
+        rack_states: list[str] = []
+        for key, label in (
+            ("gpu", "GPU"),
+            ("cpu", "CPU"),
+            ("storage", "Storage"),
+            ("edge", "Edge"),
+            ("demarc", "Demarc"),
+        ):
+            line = racks.get(key) if isinstance(racks.get(key), dict) else {}
+            quantity = line.get("quantity", 0)
+            quantity_state = (
+                "valid"
+                if quantity == "N/A"
+                or (
+                    not isinstance(quantity, bool)
+                    and isinstance(quantity, (int, float))
+                    and quantity >= 0
+                )
+                else "invalid"
+            )
+            rack_states.extend(
+                [
+                    _keep(
+                        quantity_state,
+                        rack_problems,
+                        f"{label} rack quantity must be a whole number, including 0, or N/A.",
+                    ),
+                    _keep(
+                        _choice_state(line.get("standard"), _RACK_STANDARDS),
+                        rack_problems,
+                        f'{label} rack type must be 19" rack or OCP v3 rack.',
+                    ),
+                    _keep(
+                        _choice_state(line.get("cooling"), _COOLING_CAPABILITIES),
+                        rack_problems,
+                        f"{label} rack cooling must be liquid, liquid/air, or air.",
+                    ),
+                ]
+            )
+        rack_states.append(
+            _keep(
+                _choice_state(racks.get("cooling"), _RACK_COOLINGS),
+                rack_problems,
+                "Racks cooling must be liquid, hybrid, or air.",
+            )
+        )
+        _section(failures, "racks", "Racks", rack_states, rack_problems)
+
+    coolant_state = "valid" if mode == "air" else _text_state(record.get("coolant"))
+    cdu_state = _cdu_state(mode, cdu)
     if not cdu.strip():
-        add("cdu", "CDU", "Select a CDU topology.")
-    elif needs_fluid and cdu == "none (air-only)":
-        add("cdu", "CDU", "CDU topology is required for liquid, hybrid, and RDHX.")
-    if _leaf(record, "northSouth") < 1:
-        add("ns-leaf", "North-South connectivity", "North-South leaf count must be at least 1.")
-    if _leaf(record, "eastWest") < 1:
-        add("ew-leaf", "East-West connectivity", "East-West leaf count must be at least 1.")
-    if _leaf(record, "management") < 1:
-        add("mgmt-leaf", "Management connectivity", "Management leaf count must be at least 1.")
-    if _as_int(cpu.get("nodeCount")) > 0 and _as_int(cpu.get("rackCount")) < 1:
-        add("cpu-racks", "CPU racks", "CPU racks are required when CPU nodes are set.")
-    if stor_nodes > 0 and _as_int(storage.get("rackCount")) < 1:
-        add("storage-racks", "Storage racks", "Storage racks are required when storage nodes are set.")
+        cdu_message = "Select a CDU topology."
+    elif _needs_fluid(mode) and cdu == "none (air-only)":
+        cdu_message = "CDU topology is required for liquid, hybrid, and RDHX."
+    else:
+        cdu_message = "CDU topology does not match the standard."
+    cooling_problems: list[str] = []
+    _section(
+        failures,
+        "cooling",
+        "Cooling - Site Implementation",
+        [
+            _keep(
+                _choice_state(mode, ("liquid", "air", "hybrid", "rdhx")),
+                cooling_problems,
+                "Cooling mode must be liquid, air, hybrid, or RDHX.",
+            ),
+            _keep(
+                coolant_state,
+                cooling_problems,
+                "Coolant is required for liquid, hybrid, and RDHX.",
+            ),
+            _keep(cdu_state, cooling_problems, cdu_message),
+            _keep(_text_state(record.get("cduRedundancy")), cooling_problems, "CDU redundancy is required."),
+            _keep(
+                _temperature_state(record.get("coolantInletC")),
+                cooling_problems,
+                "Coolant inlet temperature is required.",
+            ),
+            _keep(
+                _temperature_state(record.get("coolantReturnMaxC")),
+                cooling_problems,
+                "Coolant return maximum is required.",
+            ),
+            _keep(
+                _text_state(record.get("cduConnectorValveType")),
+                cooling_problems,
+                "CDU connector / valve type is required.",
+            ),
+            _keep(_text_state(record.get("cduHoseLength")), cooling_problems, "CDU hose length is required."),
+            _keep(
+                _text_state(record.get("cduHoseDiameter")),
+                cooling_problems,
+                "CDU hose diameter is required.",
+            ),
+            _keep(
+                _choice_state(record.get("cduConnection"), ("top", "bottom")),
+                cooling_problems,
+                "CDU connection must be top or bottom.",
+            ),
+            _keep(
+                _text_state(record.get("inRackCduVendors")),
+                cooling_problems,
+                "In-rack CDU vendors are required.",
+            ),
+            _keep(
+                _text_state(record.get("endOfRowCduVendors")),
+                cooling_problems,
+                "End-of-row CDU vendors are required.",
+            ),
+            _keep(_text_state(record.get("rdhxVendor")), cooling_problems, "RDHX vendor is required."),
+            _keep(
+                _text_state(record.get("rdhxConnectorType")),
+                cooling_problems,
+                "RDHX connector type is required.",
+            ),
+            _keep(
+                _choice_state(record.get("rdhxLiquidFeed"), ("top", "bottom")),
+                cooling_problems,
+                "RDHX liquid feed must be top or bottom.",
+            ),
+            _keep(
+                _choice_state(record.get("rdhxPowerFeed"), ("top", "bottom")),
+                cooling_problems,
+                "RDHX power feed must be top or bottom.",
+            ),
+            _keep(
+                _text_state(record.get("airInletTemperature")),
+                cooling_problems,
+                "Air inlet temperature is required.",
+            ),
+            _keep(
+                _text_state(record.get("airCfmRequirements")),
+                cooling_problems,
+                "Air CFM requirements are required.",
+            ),
+        ],
+        cooling_problems,
+    )
     return failures
 
 

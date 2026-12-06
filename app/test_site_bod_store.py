@@ -144,26 +144,85 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(self.store.snapshot()["siteBods"], [])
 
     def _approved(self, **over: object) -> dict:
+        rack_line = {"quantity": 1, "standard": '19" rack', "cooling": "liquid"}
+        subnet_line = [{"subnet": "10.1.0.0/24", "vlan": "100"}]
         site: dict = {
+            "templateId": "tmpl-canonical",
             "name": "Hall A",
+            "projectType": "New",
+            "projectDetail": "Hall A build",
+            "targetUse": "Eng/dev",
+            "rackElevation": "https://example.com/elevation",
+            "rackLayout": "https://example.com/layout",
+            "p2pMatrix": "https://example.com/p2p",
             "siteCode": "YVR1",
             "location": "Vancouver, Canada",
             "powerBudgetMw": 10,
+            "coolingCapability": "liquid",
             "gpuFamily": "B300",
+            "oemOdm": "Dell",
             "gpuRail": "Rack Server / HGX",
+            "hgxNodeCount": 8,
+            "gpuCount": 64,
             "suCount": 1,
+            "eastWestFabric": "InfiniBand",
             "sla": "99.9% availability",
             "coolant": "PG25",
             "coolingMode": "liquid",
             "cduTopology": "end-of-row",
+            "cduRedundancy": "N+1",
+            "coolantInletC": 25,
+            "coolantReturnMaxC": 45,
+            "cduConnectorValveType": "UQD",
+            "cduHoseLength": "2 m",
+            "cduHoseDiameter": "1 in",
+            "cduConnection": "top",
+            "inRackCduVendors": "Dell, Super Micro",
+            "endOfRowCduVendors": "Vertiv",
+            "rdhxVendor": "Motivair",
+            "rdhxConnectorType": "UQD",
+            "rdhxLiquidFeed": "top",
+            "rdhxPowerFeed": "bottom",
+            "airInletTemperature": "18-27 C",
+            "airCfmRequirements": "12000 CFM",
             "status": "approved",
             "approvedBy": "A. Engineer",
             "approvedAt": "2026-12-05T20:00:00.000Z",
             "northSouth": {"leafCount": 2},
             "eastWest": {"leafCount": 2},
             "management": {"leafCount": 1},
-            "cpu": {"nodeCount": 0, "rackCount": 0},
-            "storage": {"nodeCount": 0, "capacityPb": 0, "rackCount": 0},
+            "subnetVlans": {
+                "frontEnd": subnet_line,
+                "services": [{"subnet": "10.2.0.0/24", "vlan": "200"}],
+                "storage": [{"subnet": "10.3.0.0/24", "vlan": "300"}],
+                "backend": [{"subnet": "10.4.0.0/24", "vlan": "400"}],
+                "management": [{"subnet": "10.5.0.0/24", "vlan": "500"}],
+            },
+            "cpu": {
+                "nodeCount": 4,
+                "rackCount": 1,
+                "vendor": "Dell",
+                "currentStandardVersion": "2.0",
+                "notes": "",
+            },
+            "storage": {
+                "nodeCount": 4,
+                "capacityPb": 1,
+                "rackCount": 1,
+                "vendor": "Dell",
+                "currentStandardVersion": "1.0",
+                "notes": "",
+            },
+            "edgeNetwork": {"scope": "Not in scope"},
+            "netris": {"scope": "Not in scope"},
+            "racks": {
+                "gpu": rack_line,
+                "cpu": rack_line,
+                "storage": rack_line,
+                "edge": rack_line,
+                "demarc": rack_line,
+                "cooling": "liquid",
+            },
             "validation": {"checkedAt": "2026-12-05T20:00:00.000Z", "failures": []},
         }
         site.update(over)
@@ -1027,18 +1086,21 @@ class StoreTests(unittest.TestCase):
             "management": {"leafCount": 1},
         }
         details = {row["id"]: row["detail"] for row in canonical_failures(base)}
-        self.assertIn("H100", details["gpu-count"])
-        self.assertIn("Vera Rubin", details["gpu-count"])
+        self.assertIn("H100", details["gpu-family"])
+        self.assertIn("Vera Rubin", details["gpu-family"])
         matched = dict(base)
         matched["gpuFamily"] = "B300"
-        matched_ids = {row["id"] for row in canonical_failures(matched)}
-        self.assertNotIn("gpu-count", matched_ids)
+        matched_detail = {row["id"]: row["detail"] for row in canonical_failures(matched)}[
+            "gpu-family"
+        ]
+        self.assertNotIn("must match HGX", matched_detail)
+        self.assertNotIn("Enter Node counts", matched_detail)
         missing = dict(matched)
         missing["gpuCount"] = 0
         missing_details = {row["id"]: row["detail"] for row in canonical_failures(missing)}
-        self.assertEqual(
-            missing_details["gpu-count"],
+        self.assertIn(
             "Enter Node counts for HGX or NVL72.",
+            missing_details["gpu-family"],
         )
 
     def test_empty_cdu_blocks_approval_until_filled(self) -> None:
@@ -1053,9 +1115,10 @@ class StoreTests(unittest.TestCase):
         self.assertFalse((Path(self.tmp.name) / "site-bods" / "bod-cdu-blank").exists())
 
         air_empty = self._approved(status="draft", coolingMode="air", cduTopology="", coolant="")
-        air_ids = {row["id"] for row in canonical_failures(air_empty)}
-        self.assertIn("cdu", air_ids)
-        self.assertNotIn("coolant", air_ids)
+        air_details = {row["id"]: row["detail"] for row in canonical_failures(air_empty)}
+        self.assertIn("cooling", air_details)
+        self.assertIn("CDU", air_details["cooling"])
+        self.assertNotIn("Coolant is required", air_details["cooling"])
 
         air_none = self._approved(
             status="draft",
@@ -1063,7 +1126,7 @@ class StoreTests(unittest.TestCase):
             cduTopology="none (air-only)",
             coolant="",
         )
-        self.assertNotIn("cdu", {row["id"] for row in canonical_failures(air_none)})
+        self.assertNotIn("cooling", {row["id"] for row in canonical_failures(air_none)})
 
         liquid_none = self._approved(
             status="draft",
@@ -1071,7 +1134,7 @@ class StoreTests(unittest.TestCase):
             cduTopology="none (air-only)",
         )
         none_details = {row["id"]: row["detail"] for row in canonical_failures(liquid_none)}
-        self.assertIn("liquid", none_details["cdu"])
+        self.assertIn("liquid", none_details["cooling"])
 
         saved = self.store.upsert(
             "bod-cdu-ok",
@@ -1081,6 +1144,37 @@ class StoreTests(unittest.TestCase):
         )
         self.assertEqual(saved["siteBod"]["cduTopology"], "end-of-row")
         self.assertEqual(saved["siteBod"]["status"], "approved")
+
+    def test_each_section_is_its_own_line(self) -> None:
+        rows = canonical_failures({})
+        self.assertEqual(
+            [row["rule"] for row in rows],
+            [
+                "Site Information",
+                "Site Project Name",
+                "Project Scope",
+                "Project documentation",
+                "GPU Family",
+                "Network switches",
+                "IP Subnet and VLAN",
+                "CPU & storage",
+                "Edge Network",
+                "Netris",
+                "Racks",
+                "Cooling - Site Implementation",
+            ],
+        )
+        self.assertTrue(all(row["detail"] == "Nothing is entered in this section." for row in rows))
+        self.assertEqual(canonical_failures(self._approved(status="draft")), [])
+
+        scope = canonical_failures(
+            {
+                "projectType": "New",
+                "projectDetail": "Hall",
+            }
+        )
+        scope_row = next(row for row in scope if row["id"] == "project-scope")
+        self.assertIn("Target use", scope_row["detail"])
 
 
 class ApiTests(unittest.TestCase):
