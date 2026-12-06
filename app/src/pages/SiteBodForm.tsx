@@ -478,7 +478,7 @@ function SiteBodEditor() {
           </div>
         </FormPanel>
 
-        <FormPanel id="panel-identity" title="Identity">
+        <FormPanel id="panel-identity" title="Site Project Name">
           <div className="grid-3">
             <div className="field">
               <label htmlFor="template">Template</label>
