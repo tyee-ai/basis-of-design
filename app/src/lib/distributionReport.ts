@@ -83,12 +83,17 @@ const KNOWN_SITE_KEYS = new Set([
   'projectScope',
 ]);
 
-const RACK_LINES: { key: 'gpu' | 'cpu' | 'storage' | 'edge' | 'demarc'; label: string }[] = [
+const RACK_LINES: {
+  key: 'gpu' | 'cpu' | 'storage' | 'edge' | 'demarc' | 'eastWestNetwork' | 'northSouthNetwork';
+  label: string;
+}[] = [
   { key: 'gpu', label: 'GPU racks' },
   { key: 'cpu', label: 'CPU racks' },
   { key: 'storage', label: 'Storage racks' },
   { key: 'edge', label: 'Edge racks' },
   { key: 'demarc', label: 'Demarc racks' },
+  { key: 'eastWestNetwork', label: 'East-West network' },
+  { key: 'northSouthNetwork', label: 'North-South network' },
 ];
 
 function text(value: unknown): string {

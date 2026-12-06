@@ -88,6 +88,12 @@ function count(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : 0;
 }
 
+function rackQuantityText(value: unknown): string {
+  if (value === 'N/A') return 'N/A';
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return '0';
+}
+
 function text(value: unknown): string {
   return typeof value === 'string' ? value : '';
 }
@@ -267,6 +273,8 @@ const RACK_LINE_KEYS = [
   ['storage', 'Storage'],
   ['edge', 'Edge'],
   ['demarc', 'Demarc'],
+  ['eastWestNetwork', 'East-West network'],
+  ['northSouthNetwork', 'North-South network'],
 ] as const;
 
 function sectionStatus(states: FieldState[]): CheckStatus {
@@ -791,7 +799,17 @@ export function evaluateSite(
       ],
       `${text(netris?.scope).trim()} · ${text(netris?.version).trim()}`,
     ),
-    sectionCheck('racks', 'Racks', rackStates, `Racks cooling ${text(rackLines?.cooling).trim()}`, rackProblems),
+    sectionCheck(
+      'racks',
+      'Racks',
+      rackStates,
+      [
+        `Racks cooling ${text(rackLines?.cooling).trim()}`,
+        `East-West network ${rackQuantityText(rackLines?.eastWestNetwork?.quantity)}`,
+        `North-South network ${rackQuantityText(rackLines?.northSouthNetwork?.quantity)}`,
+      ].join(' · '),
+      rackProblems,
+    ),
     sectionCheck(
       'cooling',
       'Cooling - Site Implementation',

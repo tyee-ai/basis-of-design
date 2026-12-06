@@ -221,6 +221,8 @@ class StoreTests(unittest.TestCase):
                 "storage": rack_line,
                 "edge": rack_line,
                 "demarc": rack_line,
+                "eastWestNetwork": rack_line,
+                "northSouthNetwork": rack_line,
                 "cooling": "liquid",
             },
             "validation": {"checkedAt": "2026-12-05T20:00:00.000Z", "failures": []},
@@ -880,6 +882,69 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(on_disk["racks"]["gpu"]["quantity"], 0)
         self.assertEqual(on_disk["racks"]["cpu"]["quantity"], "N/A")
         self.assertNotEqual(on_disk["racks"]["gpu"]["quantity"], on_disk["racks"]["cpu"]["quantity"])
+
+    def test_network_rack_lines_persist_and_older_records_open_at_zero(self) -> None:
+        saved = self.store.upsert(
+            "bod-net-racks",
+            {
+                "name": "Network racks",
+                "racks": {
+                    "cooling": "air",
+                    "eastWestNetwork": {
+                        "quantity": 0,
+                        "standard": '19" rack',
+                        "cooling": "air",
+                    },
+                    "northSouthNetwork": {
+                        "quantity": "N/A",
+                        "standard": "OCP v3 rack",
+                        "cooling": "liquid/air",
+                    },
+                },
+            },
+            artifact=None,
+            rack=None,
+        )
+        racks = saved["siteBod"]["racks"]
+        self.assertEqual(racks["eastWestNetwork"]["quantity"], 0)
+        self.assertIsInstance(racks["eastWestNetwork"]["quantity"], int)
+        self.assertEqual(racks["eastWestNetwork"]["standard"], '19" rack')
+        self.assertEqual(racks["eastWestNetwork"]["cooling"], "air")
+        self.assertEqual(racks["northSouthNetwork"]["quantity"], "N/A")
+        self.assertEqual(racks["northSouthNetwork"]["standard"], "OCP v3 rack")
+        self.assertEqual(racks["northSouthNetwork"]["cooling"], "liquid/air")
+        on_disk = json.loads(
+            (Path(self.tmp.name) / "site-bods" / "bod-net-racks" / "record.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        self.assertEqual(on_disk["racks"]["eastWestNetwork"]["quantity"], 0)
+        self.assertEqual(on_disk["racks"]["northSouthNetwork"]["quantity"], "N/A")
+        self.assertEqual(on_disk["racks"]["northSouthNetwork"]["cooling"], "liquid/air")
+
+        self.store.upsert(
+            "bod-net-racks-old",
+            {"name": "Older racks", "racks": {"gpu": {"quantity": 4}}},
+            artifact=None,
+            rack=None,
+        )
+        record_path = Path(self.tmp.name) / "site-bods" / "bod-net-racks-old" / "record.json"
+        raw = json.loads(record_path.read_text(encoding="utf-8"))
+        raw["racks"] = {"gpu": {"quantity": 4, "standard": '19" rack'}, "cooling": "hybrid"}
+        record_path.write_text(json.dumps(raw), encoding="utf-8")
+        opened = next(
+            row for row in self.store.snapshot()["siteBods"] if row["id"] == "bod-net-racks-old"
+        )
+        self.assertEqual(opened["racks"]["gpu"]["quantity"], 4)
+        self.assertEqual(opened["racks"]["eastWestNetwork"]["quantity"], 0)
+        self.assertIsInstance(opened["racks"]["eastWestNetwork"]["quantity"], int)
+        self.assertEqual(opened["racks"]["northSouthNetwork"]["quantity"], 0)
+        self.assertIsInstance(opened["racks"]["northSouthNetwork"]["quantity"], int)
+        self.assertEqual(opened["racks"]["eastWestNetwork"]["standard"], "")
+        self.assertEqual(opened["racks"]["northSouthNetwork"]["cooling"], "")
+        details = {row["id"]: row["detail"] for row in canonical_failures(opened)}
+        self.assertIn("East-West network", details["racks"])
+        self.assertIn("North-South network", details["racks"])
 
     def test_subnet_vlan_groups_persist(self) -> None:
         saved = self.store.upsert(
