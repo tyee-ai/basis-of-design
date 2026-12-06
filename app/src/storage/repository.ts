@@ -29,7 +29,7 @@ import type {
   SiteBod,
   SiteValidation,
 } from '../types/models';
-import { EDGE_SCOPES, NETRIS_DEPLOYMENTS, PROJECT_TYPES, RACK_ROLES } from '../types/models';
+import { EDGE_SCOPES, NETRIS_DEPLOYMENTS, OEM_ODM_OPTIONS, PROJECT_TYPES, RACK_ROLES } from '../types/models';
 import * as api from './siteBodApi';
 
 const STORAGE_KEY = 'bod-app-store-v1';
@@ -241,6 +241,7 @@ function migrateSiteBods(siteBods: SiteBod[]): SiteBod[] {
       siteCode: textField(s.siteCode),
       location: textField(s.location),
       gpuFamily: textField(s.gpuFamily),
+      oemOdm: choiceField(s.oemOdm, OEM_ODM_OPTIONS),
       powerBudgetMw:
         typeof s.powerBudgetMw === 'number' && Number.isFinite(s.powerBudgetMw)
           ? s.powerBudgetMw

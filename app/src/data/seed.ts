@@ -244,6 +244,7 @@ export function blankSiteBod(templateId: string): Omit<SiteBod, 'id' | 'createdA
     powerBudgetMw: 0,
     coolingCapability: '',
     gpuFamily: 'B300',
+    oemOdm: '',
     gpuRail: HGX_SITE_RAIL,
     hgxNodeCount: null,
     nvl72RackCount: null,

@@ -16,7 +16,7 @@ import type {
   SiteBod,
   StoragePlan,
 } from '../types/models';
-import { EDGE_SCOPES, NETRIS_DEPLOYMENTS, PROJECT_TYPES } from '../types/models';
+import { EDGE_SCOPES, NETRIS_DEPLOYMENTS, OEM_ODM_OPTIONS, PROJECT_TYPES } from '../types/models';
 const COOLING_MODES: CoolingMode[] = ['liquid', 'air', 'hybrid', 'rdhx'];
 const CDU_TOPOLOGIES: CduTopology[] = [
   'in-rack',
@@ -168,6 +168,7 @@ export function normalizeSiteBod(
       '',
     ),
     gpuFamily: asString(raw.gpuFamily, base.gpuFamily) || base.gpuFamily,
+    oemOdm: asListed(raw.oemOdm, OEM_ODM_OPTIONS),
     gpuRail: base.gpuRail,
     hgxNodeCount: base.hgxNodeCount,
     nvl72RackCount: base.nvl72RackCount,

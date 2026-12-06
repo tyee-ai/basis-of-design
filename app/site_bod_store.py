@@ -773,6 +773,7 @@ _SUBNET_VLAN_GROUPS = ("frontEnd", "services", "storage", "backend", "management
 _EDGE_SCOPES = ("In scope", "Not in scope", "Draft")
 _NETRIS_DEPLOYMENTS = ("HA cluster", "appliance pair", "cloud-hosted", "other")
 _PROJECT_TYPES = ("New", "Refit", "Move", "Expand")
+_OEM_ODM = ("Dell", "SuperMicro", "HPE", "Lenovo", "ODM")
 
 
 def _blank_subnet_line() -> dict:
@@ -886,6 +887,8 @@ def _ensure_shape(out: dict) -> None:
             out[key] = ""
     project_type = out.get("projectType")
     out["projectType"] = project_type if project_type in _PROJECT_TYPES else ""
+    oem_odm = out.get("oemOdm")
+    out["oemOdm"] = oem_odm if oem_odm in _OEM_ODM else ""
     if isinstance(out.get("powerBudgetMw"), bool) or not isinstance(out.get("powerBudgetMw"), (int, float)):
         out["powerBudgetMw"] = 0
     if isinstance(out.get("suCount"), bool) or not isinstance(out.get("suCount"), (int, float)):

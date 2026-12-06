@@ -339,6 +339,10 @@ export interface NetrisPlan {
 export const PROJECT_TYPES = ['New', 'Refit', 'Move', 'Expand'] as const;
 export type ProjectType = (typeof PROJECT_TYPES)[number] | '';
 
+/** OEM or ODM on the GPU Family panel. Empty until chosen. */
+export const OEM_ODM_OPTIONS = ['Dell', 'SuperMicro', 'HPE', 'Lenovo', 'ODM'] as const;
+export type OemOdm = (typeof OEM_ODM_OPTIONS)[number] | '';
+
 /** Site / cluster BoD — Project field model from the site input form. */
 export interface SiteBod extends SiteCoolingImplementation {
   id: string;
@@ -354,6 +358,8 @@ export interface SiteBod extends SiteCoolingImplementation {
   /** Site Information cooling capability. Not the Racks cooling field. */
   coolingCapability: CoolingCapability;
   gpuFamily: string;
+  /** OEM or ODM for the GPU platform. Empty until chosen, including on older records. */
+  oemOdm: OemOdm;
   /** Follows the GPU family. Not typed separately. */
   gpuRail: SiteGpuRail;
   /**
