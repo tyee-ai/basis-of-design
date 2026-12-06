@@ -1,4 +1,4 @@
-import { blankSiteBod } from '../data/seed';
+import { blankEdgeNetwork, blankNetris, blankSiteBod } from '../data/seed';
 import { migrateSubnetVlans } from './subnetVlans';
 import { migrateSitePlatform } from './gpuPlatform';
 import { migrateStatus } from './revision';
@@ -6,11 +6,16 @@ import type {
   CduTopology,
   CoolingMode,
   CpuPlan,
+  EdgeNetworkPlan,
+  EdgeScope,
+  NetrisDeployment,
+  NetrisPlan,
   NetworkSwitchPlan,
   RackTypeMatrix,
   SiteBod,
   StoragePlan,
 } from '../types/models';
+import { EDGE_SCOPES, NETRIS_DEPLOYMENTS } from '../types/models';
 const COOLING_MODES: CoolingMode[] = ['liquid', 'air', 'hybrid', 'rdhx'];
 const CDU_TOPOLOGIES: CduTopology[] = [
   'in-rack',
@@ -79,6 +84,35 @@ function asCpu(v: unknown, fallback: CpuPlan): CpuPlan {
       v.currentStandardVersion,
       fallback.currentStandardVersion,
     ),
+    notes: asString(v.notes, fallback.notes),
+  };
+}
+
+function asListed<T extends string>(v: unknown, allowed: readonly T[]): T | '' {
+  return typeof v === 'string' && (allowed as readonly string[]).includes(v) ? (v as T) : '';
+}
+
+function asEdgeNetwork(v: unknown, fallback: EdgeNetworkPlan): EdgeNetworkPlan {
+  if (!isRecord(v)) return { ...fallback };
+  const blank = blankEdgeNetwork();
+  return {
+    scope: asListed<EdgeScope>(v.scope, EDGE_SCOPES),
+    role: asString(v.role, fallback.role || blank.role),
+    technology: asString(v.technology, fallback.technology),
+    topology: asString(v.topology, fallback.topology),
+    rackCount: asNumber(v.rackCount, fallback.rackCount),
+    notes: asString(v.notes, fallback.notes),
+  };
+}
+
+function asNetris(v: unknown, fallback: NetrisPlan): NetrisPlan {
+  if (!isRecord(v)) return { ...fallback };
+  return {
+    scope: asListed<EdgeScope>(v.scope, EDGE_SCOPES),
+    version: asString(v.version, fallback.version),
+    deployment: asListed<NetrisDeployment>(v.deployment, NETRIS_DEPLOYMENTS),
+    controllerCount: asNumber(v.controllerCount, fallback.controllerCount),
+    placement: asString(v.placement, fallback.placement),
     notes: asString(v.notes, fallback.notes),
   };
 }
@@ -152,6 +186,8 @@ export function normalizeSiteBod(
     }),
     cpu: asCpu(raw.cpu, base.cpu),
     storage: asStorage(raw.storage, base.storage),
+    edgeNetwork: asEdgeNetwork(raw.edgeNetwork, blankEdgeNetwork()),
+    netris: asNetris(raw.netris, blankNetris()),
     coolingMode: pickEnum(raw.coolingMode, COOLING_MODES, base.coolingMode),
     coolant: asString(raw.coolant, base.coolant) || base.coolant,
     cduTopology: pickEnum(raw.cduTopology, CDU_TOPOLOGIES, base.cduTopology),

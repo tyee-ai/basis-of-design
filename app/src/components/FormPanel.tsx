@@ -1,6 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
+/** Drop an expanded panel before the browser can keep that state. */
+function hidePanel(section: HTMLElement | null) {
+  if (!section) return;
+  section.classList.remove('open');
+  const body = section.querySelector<HTMLElement>('.form-panel-body');
+  if (body) body.hidden = true;
+  const button = section.querySelector<HTMLButtonElement>('.form-panel-toggle');
+  if (button) button.setAttribute('aria-expanded', 'false');
+  const chevron = section.querySelector<HTMLElement>('.nav-chevron');
+  if (chevron) chevron.textContent = '▸';
+}
+
 /** Input panel. Starts collapsed. The heading toggles the body. */
 export function FormPanel({
   id,
@@ -30,6 +42,24 @@ export function FormPanel({
     };
     section.addEventListener('invalid', onInvalid, true);
     return () => section.removeEventListener('invalid', onInvalid, true);
+  }, []);
+
+  useEffect(() => {
+    const collapse = () => {
+      pendingField.current = null;
+      hidePanel(sectionRef.current);
+      setOpen(false);
+    };
+    // Reload, back-forward cache, and browser Back must not reopen a panel
+    // the last visit left expanded. Nothing writes this state to storage.
+    window.addEventListener('pageshow', collapse);
+    window.addEventListener('pagehide', collapse);
+    window.addEventListener('popstate', collapse);
+    return () => {
+      window.removeEventListener('pageshow', collapse);
+      window.removeEventListener('pagehide', collapse);
+      window.removeEventListener('popstate', collapse);
+    };
   }, []);
 
   useEffect(() => {

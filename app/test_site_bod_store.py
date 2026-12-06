@@ -312,6 +312,76 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(old["cpu"]["vendor"], "")
         self.assertEqual(old["cpu"]["currentStandardVersion"], "")
 
+    def test_edge_network_and_netris_persist(self) -> None:
+        saved = self.store.upsert(
+            "bod-edge-netris",
+            {
+                "name": "Edge and Netris",
+                "edgeNetwork": {
+                    "scope": "In scope",
+                    "role": "Internet edge",
+                    "technology": "Ethernet 100 GbE",
+                    "topology": "Border pair",
+                    "rackCount": 2,
+                    "notes": "peering",
+                },
+                "netris": {
+                    "scope": "In scope",
+                    "version": "3.4",
+                    "deployment": "HA cluster",
+                    "controllerCount": 3,
+                    "placement": "CPU rack",
+                    "notes": "underlay intent",
+                },
+            },
+            artifact=None,
+            rack=None,
+        )
+        site = saved["siteBod"]
+        self.assertEqual(site["edgeNetwork"]["role"], "Internet edge")
+        self.assertEqual(site["edgeNetwork"]["rackCount"], 2)
+        self.assertEqual(site["netris"]["version"], "3.4")
+        self.assertEqual(site["netris"]["deployment"], "HA cluster")
+        self.assertEqual(site["netris"]["controllerCount"], 3)
+        record_path = Path(self.tmp.name) / "site-bods" / "bod-edge-netris" / "record.json"
+        on_disk = json.loads(record_path.read_text(encoding="utf-8"))
+        self.assertEqual(on_disk["edgeNetwork"]["topology"], "Border pair")
+        self.assertEqual(on_disk["netris"]["placement"], "CPU rack")
+        again = SiteBodStore(self.tmp.name).snapshot()
+        found = next(row for row in again["siteBods"] if row["id"] == "bod-edge-netris")
+        self.assertEqual(found["edgeNetwork"]["notes"], "peering")
+        self.assertEqual(found["netris"]["notes"], "underlay intent")
+
+        legacy = self.store.upsert(
+            "bod-legacy-edge",
+            {"name": "Before edge panels"},
+            artifact=None,
+            rack=None,
+        )
+        old = legacy["siteBod"]
+        self.assertEqual(old["edgeNetwork"]["scope"], "")
+        self.assertEqual(old["edgeNetwork"]["rackCount"], 0)
+        self.assertEqual(old["edgeNetwork"]["notes"], "")
+        self.assertEqual(old["netris"]["scope"], "")
+        self.assertEqual(old["netris"]["deployment"], "")
+        self.assertEqual(old["netris"]["controllerCount"], 0)
+
+        rejected = self.store.upsert(
+            "bod-edge-bad",
+            {
+                "name": "Bad choices",
+                "edgeNetwork": {"scope": "maybe", "rackCount": "4"},
+                "netris": {"deployment": "cluster", "controllerCount": True},
+            },
+            artifact=None,
+            rack=None,
+        )
+        cleaned = rejected["siteBod"]
+        self.assertEqual(cleaned["edgeNetwork"]["scope"], "")
+        self.assertEqual(cleaned["edgeNetwork"]["rackCount"], 0)
+        self.assertEqual(cleaned["netris"]["deployment"], "")
+        self.assertEqual(cleaned["netris"]["controllerCount"], 0)
+
     def test_cooling_capability_persists_apart_from_rack_cooling(self) -> None:
         saved = self.store.upsert(
             "bod-cool-cap",

@@ -264,6 +264,39 @@ export interface StoragePlan {
   notes: string;
 }
 
+/** Edge Network scope. Empty until the site chooses. */
+export const EDGE_SCOPES = ['In scope', 'Not in scope', 'Draft'] as const;
+export type EdgeScope = (typeof EDGE_SCOPES)[number] | '';
+
+/** Netris deployment. Empty until the site chooses. */
+export const NETRIS_DEPLOYMENTS = [
+  'HA cluster',
+  'appliance pair',
+  'cloud-hosted',
+  'other',
+] as const;
+export type NetrisDeployment = (typeof NETRIS_DEPLOYMENTS)[number] | '';
+
+/** Edge tier. Separate from Front-end, East-West, and Management. */
+export interface EdgeNetworkPlan {
+  scope: EdgeScope;
+  role: string;
+  technology: string;
+  topology: string;
+  rackCount: number;
+  notes: string;
+}
+
+/** Netris control plane for this site. Empty until filled. */
+export interface NetrisPlan {
+  scope: EdgeScope;
+  version: string;
+  deployment: NetrisDeployment;
+  controllerCount: number;
+  placement: string;
+  notes: string;
+}
+
 /** Site / cluster BoD — Project field model from the site input form. */
 export interface SiteBod {
   id: string;
@@ -304,6 +337,10 @@ export interface SiteBod {
   eastWest: NetworkSwitchPlan;
   cpu: CpuPlan;
   storage: StoragePlan;
+  /** Edge Network inputs. Older records are filled with an empty plan. */
+  edgeNetwork: EdgeNetworkPlan;
+  /** Netris control-plane inputs. Older records are filled with an empty plan. */
+  netris: NetrisPlan;
   coolingMode: CoolingMode;
   coolant: string;
   cduTopology: CduTopology;

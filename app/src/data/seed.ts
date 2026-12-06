@@ -4,7 +4,9 @@ import { defaultCatalog } from './catalog';
 import type {
   AppStore,
   BodTemplate,
+  EdgeNetworkPlan,
   NetworkSwitchPlan,
+  NetrisPlan,
   ProjectStandards,
   RackPowerStandard,
   RackTypeMatrix,
@@ -196,6 +198,28 @@ export function emptyRackMatrix(
   };
 }
 
+export function blankEdgeNetwork(): EdgeNetworkPlan {
+  return {
+    scope: '',
+    role: '',
+    technology: '',
+    topology: '',
+    rackCount: 0,
+    notes: '',
+  };
+}
+
+export function blankNetris(): NetrisPlan {
+  return {
+    scope: '',
+    version: '',
+    deployment: '',
+    controllerCount: 0,
+    placement: '',
+    notes: '',
+  };
+}
+
 export function blankNetworkSwitchPlan(): NetworkSwitchPlan {
   return {
     leafCount: 0,
@@ -242,6 +266,8 @@ export function blankSiteBod(templateId: string): Omit<SiteBod, 'id' | 'createdA
       currentStandardVersion: '',
       notes: '',
     },
+    edgeNetwork: blankEdgeNetwork(),
+    netris: blankNetris(),
     coolingMode: 'liquid',
     coolant: 'PG25',
     cduTopology: '',

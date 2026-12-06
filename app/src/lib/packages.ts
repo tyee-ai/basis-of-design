@@ -410,6 +410,48 @@ function networkPackage(site: SiteBod, standards: ProjectStandards, design: Desi
       heading: 'Connectivity',
       blocks: connectivity.map((text) => ({ kind: 'p' as const, text })),
     },
+    {
+      heading: 'Edge Network',
+      blocks: [
+        {
+          kind: 'p',
+          text: 'Edge tier, separate from Front-end, East-West, and Management.',
+        },
+        {
+          kind: 'table',
+          headers: ['Scope', 'Role', 'Technology', 'Topology', 'Racks', 'Notes'],
+          rows: [[
+            text(site.edgeNetwork.scope),
+            text(site.edgeNetwork.role),
+            text(site.edgeNetwork.technology),
+            text(site.edgeNetwork.topology),
+            String(site.edgeNetwork.rackCount),
+            text(site.edgeNetwork.notes),
+          ]],
+        },
+      ],
+    },
+    {
+      heading: 'Netris',
+      blocks: [
+        {
+          kind: 'p',
+          text: 'Netris control plane for this site. Distinct from the Management plane.',
+        },
+        {
+          kind: 'table',
+          headers: ['Scope', 'Version', 'Deployment', 'Controllers', 'Placement', 'Notes'],
+          rows: [[
+            text(site.netris.scope),
+            text(site.netris.version),
+            text(site.netris.deployment),
+            String(site.netris.controllerCount),
+            text(site.netris.placement),
+            text(site.netris.notes),
+          ]],
+        },
+      ],
+    },
   ];
 }
 

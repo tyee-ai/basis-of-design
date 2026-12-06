@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { blankSiteBod } from '../data/seed';
 import { useAppStore, useSiteSync, useStoreActions } from '../hooks/useStore';
 import { FormPanel } from '../components/FormPanel';
@@ -28,11 +28,15 @@ import { formatWhen } from '../lib/revision';
 import { downloadSiteArtifact } from '../storage/siteBodApi';
 import { downloadJson } from '../lib/siteBodImport';
 import {
+  EDGE_SCOPES,
+  NETRIS_DEPLOYMENTS,
   REVISION_LABEL,
   SUBNET_VLAN_GROUPS,
   type CduTopology,
   type CoolingCapability,
   type CoolingMode,
+  type EdgeScope,
+  type NetrisDeployment,
   type RackCooling,
   type RackQuantity,
   type RackStandard,
@@ -143,6 +147,8 @@ function siteFields(
     subnetVlans: cloneSubnetVlanPlan(site.subnetVlans),
     cpu: { ...site.cpu },
     storage: { ...site.storage },
+    edgeNetwork: { ...site.edgeNetwork },
+    netris: { ...site.netris },
     coolingMode: site.coolingMode,
     coolant: site.coolant,
     cduTopology: site.cduTopology,
@@ -173,6 +179,7 @@ export function SiteBodForm() {
 }
 
 function SiteBodEditor() {
+  const location = useLocation();
   const { id } = useParams();
   const [params] = useSearchParams();
   const navigate = useNavigate();
@@ -401,7 +408,7 @@ function SiteBodEditor() {
         </div>
       </div>
 
-      <form className="stack" onSubmit={onSubmit}>
+      <form key={location.key} className="stack" onSubmit={onSubmit}>
         <FormPanel id="panel-site-information" title="Site Information">
           <p className="panel-meta">
             Site code, location, capacity, and SLA.
@@ -871,67 +878,273 @@ function SiteBodEditor() {
           </div>
         </FormPanel>
 
+        <FormPanel id="panel-edge-network" title="Edge Network">
+          <p className="panel-meta">
+            Edge tier, separate from Front-end (North-South), East-West, and
+            Management. Choose Not in scope when the site has no edge.
+          </p>
+          <div className="grid-3">
+            <div className="field">
+              <label htmlFor="edgeScope">Scope</label>
+              <select
+                id="edgeScope"
+                value={form.edgeNetwork.scope}
+                onChange={(e) =>
+                  set('edgeNetwork', {
+                    ...form.edgeNetwork,
+                    scope: e.target.value as EdgeScope,
+                  })
+                }
+              >
+                {form.edgeNetwork.scope === '' && <option value="">Select</option>}
+                {EDGE_SCOPES.map((option) => (
+                  <option key={option} value={option}>
+                    {option}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="edgeRole">Edge role</label>
+              <input
+                id="edgeRole"
+                value={form.edgeNetwork.role}
+                onChange={(e) =>
+                  set('edgeNetwork', { ...form.edgeNetwork, role: e.target.value })
+                }
+                placeholder="Internet edge, WAN, security edge"
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="edgeTechnology">Technology</label>
+              <input
+                id="edgeTechnology"
+                value={form.edgeNetwork.technology}
+                onChange={(e) =>
+                  set('edgeNetwork', {
+                    ...form.edgeNetwork,
+                    technology: e.target.value,
+                  })
+                }
+                placeholder="Ethernet 100 GbE"
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="edgeTopology">Topology</label>
+              <input
+                id="edgeTopology"
+                value={form.edgeNetwork.topology}
+                onChange={(e) =>
+                  set('edgeNetwork', {
+                    ...form.edgeNetwork,
+                    topology: e.target.value,
+                  })
+                }
+                placeholder="Border pair"
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="edgeRackCount">Rack count</label>
+              <input
+                id="edgeRackCount"
+                type="number"
+                min={0}
+                step={1}
+                value={form.edgeNetwork.rackCount}
+                onChange={(e) =>
+                  set('edgeNetwork', {
+                    ...form.edgeNetwork,
+                    rackCount: Number(e.target.value) || 0,
+                  })
+                }
+              />
+            </div>
+            <div className="field span-3">
+              <label htmlFor="edgeNotes">Notes</label>
+              <input
+                id="edgeNotes"
+                value={form.edgeNetwork.notes}
+                onChange={(e) =>
+                  set('edgeNetwork', { ...form.edgeNetwork, notes: e.target.value })
+                }
+              />
+            </div>
+          </div>
+        </FormPanel>
+
+        <FormPanel id="panel-netris" title="Netris">
+          <p className="panel-meta">
+            Netris control plane for this site. Distinct from the Management
+            plane (BMC and device out-of-band).
+          </p>
+          <div className="grid-3">
+            <div className="field">
+              <label htmlFor="netrisScope">Scope</label>
+              <select
+                id="netrisScope"
+                value={form.netris.scope}
+                onChange={(e) =>
+                  set('netris', {
+                    ...form.netris,
+                    scope: e.target.value as EdgeScope,
+                  })
+                }
+              >
+                {form.netris.scope === '' && <option value="">Select</option>}
+                {EDGE_SCOPES.map((option) => (
+                  <option key={option} value={option}>
+                    {option}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="netrisVersion">Version</label>
+              <input
+                id="netrisVersion"
+                value={form.netris.version}
+                onChange={(e) =>
+                  set('netris', { ...form.netris, version: e.target.value })
+                }
+                placeholder="Netris version on this site"
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="netrisDeployment">Deployment</label>
+              <select
+                id="netrisDeployment"
+                value={form.netris.deployment}
+                onChange={(e) =>
+                  set('netris', {
+                    ...form.netris,
+                    deployment: e.target.value as NetrisDeployment,
+                  })
+                }
+              >
+                {form.netris.deployment === '' && <option value="">Select</option>}
+                {NETRIS_DEPLOYMENTS.map((option) => (
+                  <option key={option} value={option}>
+                    {option}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="netrisControllers">Controller count</label>
+              <input
+                id="netrisControllers"
+                type="number"
+                min={0}
+                step={1}
+                value={form.netris.controllerCount}
+                onChange={(e) =>
+                  set('netris', {
+                    ...form.netris,
+                    controllerCount: Number(e.target.value) || 0,
+                  })
+                }
+              />
+            </div>
+            <div className="field span-2">
+              <label htmlFor="netrisPlacement">Placement</label>
+              <input
+                id="netrisPlacement"
+                value={form.netris.placement}
+                onChange={(e) =>
+                  set('netris', { ...form.netris, placement: e.target.value })
+                }
+                placeholder="Controller rack or host"
+              />
+            </div>
+            <div className="field span-3">
+              <label htmlFor="netrisNotes">Notes</label>
+              <input
+                id="netrisNotes"
+                value={form.netris.notes}
+                onChange={(e) =>
+                  set('netris', { ...form.netris, notes: e.target.value })
+                }
+              />
+            </div>
+          </div>
+        </FormPanel>
+
         <FormPanel id="panel-racks" title="Racks">
           <p className="panel-meta">
             Quantity is a whole number, including 0, or N/A. Each line also
             has a rack standard and a cooling of liquid, liquid/air, or air.
             The cooling under the lines stays liquid, hybrid, or air.
           </p>
+          <div className="rack-line rack-head" aria-hidden="true">
+            <span />
+            <span>Quantity</span>
+            <span>Rack type</span>
+            <span>Cooling</span>
+          </div>
           {RACK_LINES.map(([key, label]) => (
             <div className="rack-line" key={key}>
               <label htmlFor={`rack-${key}-qty`}>{label}</label>
-              <RackQuantityInput
-                id={`rack-${key}-qty`}
-                value={form.racks[key].quantity}
-                onChange={(quantity) =>
-                  set('racks', {
-                    ...form.racks,
-                    [key]: { ...form.racks[key], quantity },
-                  })
-                }
-              />
-              <select
-                id={`rack-${key}-standard`}
-                aria-label={`${label} standard`}
-                value={form.racks[key].standard}
-                onChange={(e) =>
-                  set('racks', {
-                    ...form.racks,
-                    [key]: {
-                      ...form.racks[key],
-                      standard: e.target.value as RackStandard,
-                    },
-                  })
-                }
-              >
-                {form.racks[key].standard === '' && <option value="">Select</option>}
-                {RACK_STANDARDS.map((standard) => (
-                  <option key={standard} value={standard}>
-                    {standard}
-                  </option>
-                ))}
-              </select>
-              <select
-                id={`rack-${key}-cooling`}
-                aria-label={`${label} cooling`}
-                value={form.racks[key].cooling}
-                onChange={(e) =>
-                  set('racks', {
-                    ...form.racks,
-                    [key]: {
-                      ...form.racks[key],
-                      cooling: e.target.value as CoolingCapability,
-                    },
-                  })
-                }
-              >
-                {form.racks[key].cooling === '' && <option value="">Select</option>}
-                {COOLING_CAPABILITIES.map((option) => (
-                  <option key={option} value={option}>
-                    {option}
-                  </option>
-                ))}
-              </select>
+              <div className="rack-control">
+                <span className="rack-caption">Quantity</span>
+                <RackQuantityInput
+                  id={`rack-${key}-qty`}
+                  value={form.racks[key].quantity}
+                  onChange={(quantity) =>
+                    set('racks', {
+                      ...form.racks,
+                      [key]: { ...form.racks[key], quantity },
+                    })
+                  }
+                />
+              </div>
+              <div className="rack-control">
+                <span className="rack-caption">Rack type</span>
+                <select
+                  id={`rack-${key}-standard`}
+                  aria-label={`${label} rack type`}
+                  value={form.racks[key].standard}
+                  onChange={(e) =>
+                    set('racks', {
+                      ...form.racks,
+                      [key]: {
+                        ...form.racks[key],
+                        standard: e.target.value as RackStandard,
+                      },
+                    })
+                  }
+                >
+                  {form.racks[key].standard === '' && <option value="">Select</option>}
+                  {RACK_STANDARDS.map((standard) => (
+                    <option key={standard} value={standard}>
+                      {standard}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="rack-control">
+                <span className="rack-caption">Cooling</span>
+                <select
+                  id={`rack-${key}-cooling`}
+                  aria-label={`${label} cooling`}
+                  value={form.racks[key].cooling}
+                  onChange={(e) =>
+                    set('racks', {
+                      ...form.racks,
+                      [key]: {
+                        ...form.racks[key],
+                        cooling: e.target.value as CoolingCapability,
+                      },
+                    })
+                  }
+                >
+                  {form.racks[key].cooling === '' && <option value="">Select</option>}
+                  {COOLING_CAPABILITIES.map((option) => (
+                    <option key={option} value={option}>
+                      {option}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
           ))}
           <div className="field" style={{ maxWidth: '16rem' }}>
