@@ -17,7 +17,7 @@ import type {
   SiteBod,
   StoragePlan,
 } from '../types/models';
-import { EDGE_SCOPES, NETRIS_DEPLOYMENTS, OEM_ODM_OPTIONS, PROJECT_TYPES } from '../types/models';
+import { EDGE_SCOPES, NETRIS_DEPLOYMENTS, OEM_ODM_OPTIONS, PROJECT_TYPES, TARGET_USES } from '../types/models';
 
 const COOLING_MODES: CoolingMode[] = ['liquid', 'air', 'hybrid', 'rdhx'];
 const CDU_TOPOLOGIES: CduTopology[] = [
@@ -161,6 +161,7 @@ export function normalizeSiteBod(
     name: asString(raw.name, base.name),
     projectType: asListed(raw.projectType, PROJECT_TYPES),
     projectDetail: asString(raw.projectDetail, ''),
+    targetUse: asListed(raw.targetUse, TARGET_USES),
     rackElevation: httpUrlField(raw.rackElevation),
     rackLayout: httpUrlField(raw.rackLayout),
     p2pMatrix: httpUrlField(raw.p2pMatrix),

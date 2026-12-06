@@ -37,6 +37,7 @@ import {
   NETRIS_DEPLOYMENTS,
   OEM_ODM_OPTIONS,
   PROJECT_TYPES,
+  TARGET_USES,
   REVISION_LABEL,
   SUBNET_VLAN_GROUPS,
   type CduTopology,
@@ -47,6 +48,7 @@ import {
   type NetrisDeployment,
   type OemOdm,
   type ProjectType,
+  type TargetUse,
   type RackCooling,
   type RackQuantity,
   type RackStandard,
@@ -170,6 +172,7 @@ function siteFields(
     name: site.name,
     projectType: site.projectType,
     projectDetail: site.projectDetail,
+    targetUse: site.targetUse,
     rackElevation: site.rackElevation,
     rackLayout: site.rackLayout,
     p2pMatrix: site.p2pMatrix,
@@ -603,6 +606,22 @@ function SiteBodEditor() {
                 required
               />
             </section>
+            <div className="field">
+              <label htmlFor="targetUse">Target use</label>
+              <select
+                id="targetUse"
+                value={form.targetUse}
+                onChange={(e) => set('targetUse', e.target.value as TargetUse)}
+                required
+              >
+                {form.targetUse === '' && <option value="">Select</option>}
+                {TARGET_USES.map((option) => (
+                  <option key={option} value={option}>
+                    {option}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
         </FormPanel>
 

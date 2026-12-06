@@ -254,6 +254,7 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(site["gpuCount"], 576)
         self.assertEqual(site["projectType"], "")
         self.assertEqual(site["projectDetail"], "")
+        self.assertEqual(site["targetUse"], "")
         self.assertEqual(site["oemOdm"], "")
         self.assertEqual(site["gpuFamily"], "B300")
         self.assertEqual(site["id"], "bod-partial")
@@ -265,6 +266,7 @@ class StoreTests(unittest.TestCase):
                 "name": "Scope",
                 "projectType": "Refit",
                 "projectDetail": "Replace the hall cooling loop.",
+                "targetUse": "On Demand",
             },
             artifact=None,
             rack=None,
@@ -272,23 +274,45 @@ class StoreTests(unittest.TestCase):
         site = saved["siteBod"]
         self.assertEqual(site["projectType"], "Refit")
         self.assertEqual(site["projectDetail"], "Replace the hall cooling loop.")
+        self.assertEqual(site["targetUse"], "On Demand")
         record_path = Path(self.tmp.name) / "site-bods" / "bod-scope" / "record.json"
         on_disk = json.loads(record_path.read_text(encoding="utf-8"))
         self.assertEqual(on_disk["projectType"], "Refit")
         self.assertEqual(on_disk["projectDetail"], "Replace the hall cooling loop.")
+        self.assertEqual(on_disk["targetUse"], "On Demand")
         again = SiteBodStore(self.tmp.name).snapshot()
         found = next(row for row in again["siteBods"] if row["id"] == "bod-scope")
         self.assertEqual(found["projectType"], "Refit")
         self.assertEqual(found["projectDetail"], "Replace the hall cooling loop.")
+        self.assertEqual(found["targetUse"], "On Demand")
+        for choice in ("Eng/dev", "Reserved", "Lightning Platform"):
+            updated = self.store.upsert(
+                "bod-scope",
+                {
+                    "name": "Scope",
+                    "projectType": "Refit",
+                    "projectDetail": "Replace the hall cooling loop.",
+                    "targetUse": choice,
+                },
+                artifact=None,
+                rack=None,
+            )
+            self.assertEqual(updated["siteBod"]["targetUse"], choice)
 
         rejected = self.store.upsert(
             "bod-scope-bad",
-            {"name": "Bad type", "projectType": "Upgrade", "projectDetail": 12},
+            {
+                "name": "Bad type",
+                "projectType": "Upgrade",
+                "projectDetail": 12,
+                "targetUse": "Production",
+            },
             artifact=None,
             rack=None,
         )
         self.assertEqual(rejected["siteBod"]["projectType"], "")
         self.assertEqual(rejected["siteBod"]["projectDetail"], "")
+        self.assertEqual(rejected["siteBod"]["targetUse"], "")
 
         folder = Path(self.tmp.name) / "site-bods" / "bod-old"
         folder.mkdir(parents=True)
@@ -305,9 +329,11 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(old["siteCode"], "OLD1")
         self.assertEqual(old["projectType"], "")
         self.assertEqual(old["projectDetail"], "")
+        self.assertEqual(old["targetUse"], "")
         raw = json.loads((folder / "record.json").read_text(encoding="utf-8"))
         self.assertNotIn("projectType", raw)
         self.assertNotIn("projectDetail", raw)
+        self.assertNotIn("targetUse", raw)
 
     def test_project_documentation_urls_persist_and_older_records_stay_empty(self) -> None:
         saved = self.store.upsert(

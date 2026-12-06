@@ -239,6 +239,7 @@ export function blankSiteBod(templateId: string): Omit<SiteBod, 'id' | 'createdA
     name: '',
     projectType: '',
     projectDetail: '',
+    targetUse: '',
     rackElevation: '',
     rackLayout: '',
     p2pMatrix: '',
