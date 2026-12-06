@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { blankSiteBod } from '../data/seed';
@@ -29,11 +29,15 @@ import { downloadJson } from '../lib/siteBodImport';
 import {
   REVISION_LABEL,
   type CduTopology,
+  type CoolingCapability,
   type CoolingMode,
   type RackCooling,
+  type RackQuantity,
   type RackStandard,
   type SiteBod,
 } from '../types/models';
+
+const COOLING_CAPABILITIES: CoolingCapability[] = ['liquid', 'liquid/air', 'air'];
 
 const RACK_LINES = [
   ['gpu', 'GPU racks'],
@@ -44,6 +48,62 @@ const RACK_LINES = [
 ] as const;
 
 const RACK_STANDARDS: RackStandard[] = ['19" rack', 'OCP v3 rack'];
+
+function formatRackQuantity(value: RackQuantity): string {
+  return value === 'N/A' ? 'N/A' : String(value);
+}
+
+/** A whole number, including 0, or N/A. Incomplete text is left uncommitted. */
+function parseRackQuantity(raw: string): RackQuantity | null {
+  const text = raw.trim();
+  if (text.toLowerCase() === 'n/a') return 'N/A';
+  if (/^\d+$/.test(text)) return Number(text);
+  return null;
+}
+
+function RackQuantityInput({
+  id,
+  value,
+  onChange,
+}: {
+  id: string;
+  value: RackQuantity;
+  onChange: (next: RackQuantity) => void;
+}) {
+  const [text, setText] = useState(() => formatRackQuantity(value));
+  const [focused, setFocused] = useState(false);
+
+  useEffect(() => {
+    if (!focused) setText(formatRackQuantity(value));
+  }, [focused, value]);
+
+  return (
+    <input
+      id={id}
+      value={text}
+      inputMode="text"
+      autoComplete="off"
+      placeholder="0 or N/A"
+      onFocus={() => setFocused(true)}
+      onBlur={() => {
+        setFocused(false);
+        const parsed = parseRackQuantity(text);
+        if (parsed == null) {
+          setText(formatRackQuantity(value));
+          return;
+        }
+        setText(formatRackQuantity(parsed));
+        if (parsed !== value) onChange(parsed);
+      }}
+      onChange={(e) => {
+        const raw = e.target.value;
+        setText(raw);
+        const parsed = parseRackQuantity(raw);
+        if (parsed != null) onChange(parsed);
+      }}
+    />
+  );
+}
 const RACK_COOLINGS: RackCooling[] = ['liquid', 'hybrid', 'air'];
 
 function siteFields(
@@ -55,6 +115,7 @@ function siteFields(
     siteCode: site.siteCode,
     location: site.location,
     powerBudgetMw: site.powerBudgetMw,
+    coolingCapability: site.coolingCapability,
     gpuFamily: site.gpuFamily,
     gpuRail: site.gpuRail,
     hgxNodeCount: site.hgxNodeCount,
@@ -75,6 +136,8 @@ function siteFields(
     northSouth: { ...site.northSouth },
     eastWest: { ...site.eastWest },
     management: { ...site.management },
+    ipSubnet: site.ipSubnet,
+    vlan: site.vlan,
     cpu: { ...site.cpu },
     storage: { ...site.storage },
     coolingMode: site.coolingMode,
@@ -324,7 +387,7 @@ function SiteBodEditor() {
                 required
               />
             </div>
-            <div className="field span-3">
+            <div className="field span-2">
               <label htmlFor="power">Capacity — power (MW)</label>
               <input
                 id="power"
@@ -336,6 +399,23 @@ function SiteBodEditor() {
                   set('powerBudgetMw', Number(e.target.value) || 0)
                 }
               />
+            </div>
+            <div className="field">
+              <label htmlFor="coolingCapability">Cooling capability</label>
+              <select
+                id="coolingCapability"
+                value={form.coolingCapability}
+                onChange={(e) =>
+                  set('coolingCapability', e.target.value as CoolingCapability)
+                }
+              >
+                {form.coolingCapability === '' && <option value="">Select</option>}
+                {COOLING_CAPABILITIES.map((option) => (
+                  <option key={option} value={option}>
+                    {option}
+                  </option>
+                ))}
+              </select>
             </div>
             <div className="field">
               <label htmlFor="gpuFamily">Platform — GPU family</label>
@@ -543,6 +623,29 @@ function SiteBodEditor() {
           />
         </FormPanel>
 
+        <FormPanel id="panel-ip-subnet-vlan" title="IP Subnet and VLAN">
+          <div className="grid-3">
+            <div className="field span-2">
+              <label htmlFor="ipSubnet">IP subnet</label>
+              <input
+                id="ipSubnet"
+                value={form.ipSubnet}
+                onChange={(e) => set('ipSubnet', e.target.value)}
+                placeholder="10.0.0.0/24"
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="vlan">VLAN</label>
+              <input
+                id="vlan"
+                value={form.vlan}
+                onChange={(e) => set('vlan', e.target.value)}
+                placeholder="100"
+              />
+            </div>
+          </div>
+        </FormPanel>
+
         <FormPanel id="panel-cpu-storage" title="CPU & storage">
           <div className="grid-3">
             <div className="field">
@@ -699,26 +802,22 @@ function SiteBodEditor() {
 
         <FormPanel id="panel-racks" title="Racks">
           <p className="panel-meta">
-            One quantity and one rack standard on each line. Cooling here is
-            liquid, hybrid, or air.
+            Quantity is a whole number, including 0, or N/A. Each line also
+            has a rack standard and a cooling of liquid, liquid/air, or air.
+            The cooling under the lines stays liquid, hybrid, or air.
           </p>
           {RACK_LINES.map(([key, label]) => (
             <div className="rack-line" key={key}>
               <label htmlFor={`rack-${key}-qty`}>{label}</label>
-              <input
+              <RackQuantityInput
                 id={`rack-${key}-qty`}
-                type="number"
-                min={0}
-                step={1}
                 value={form.racks[key].quantity}
-                onChange={(e) => {
-                  const parsed = Number(e.target.value);
-                  const quantity = Number.isFinite(parsed) ? Math.max(0, Math.trunc(parsed)) : 0;
+                onChange={(quantity) =>
                   set('racks', {
                     ...form.racks,
                     [key]: { ...form.racks[key], quantity },
-                  });
-                }}
+                  })
+                }
               />
               <select
                 id={`rack-${key}-standard`}
@@ -738,6 +837,27 @@ function SiteBodEditor() {
                 {RACK_STANDARDS.map((standard) => (
                   <option key={standard} value={standard}>
                     {standard}
+                  </option>
+                ))}
+              </select>
+              <select
+                id={`rack-${key}-cooling`}
+                aria-label={`${label} cooling`}
+                value={form.racks[key].cooling}
+                onChange={(e) =>
+                  set('racks', {
+                    ...form.racks,
+                    [key]: {
+                      ...form.racks[key],
+                      cooling: e.target.value as CoolingCapability,
+                    },
+                  })
+                }
+              >
+                {form.racks[key].cooling === '' && <option value="">Select</option>}
+                {COOLING_CAPABILITIES.map((option) => (
+                  <option key={option} value={option}>
+                    {option}
                   </option>
                 ))}
               </select>

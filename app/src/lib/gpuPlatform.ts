@@ -1,8 +1,10 @@
 import type {
+  CoolingCapability,
   EastWestFabric,
   GpuRail,
   RackCooling,
   RackLine,
+  RackQuantity,
   RackStandard,
   SiteGpuRail,
   SiteRackPlan,
@@ -145,19 +147,31 @@ function rackCooling(value: unknown): RackCooling | null {
   return null;
 }
 
+function lineCooling(value: unknown): CoolingCapability {
+  if (value === 'liquid' || value === 'liquid/air' || value === 'air') return value;
+  return '';
+}
+
+function rackQuantity(value: unknown): RackQuantity {
+  if (typeof value === 'string' && value.trim().toLowerCase() === 'n/a') return 'N/A';
+  const quantity = asInt(value);
+  if (quantity != null && quantity >= 0) return quantity;
+  return 0;
+}
+
 function rackLine(value: unknown): RackLine {
   const row = value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
-  const quantity = asInt(row.quantity);
   return {
-    quantity: quantity != null && quantity > 0 ? quantity : 0,
+    quantity: rackQuantity(row.quantity),
     standard: rackStandard(row.standard),
+    cooling: lineCooling(row.cooling),
   };
 }
 
 const RACK_LINES = ['gpu', 'cpu', 'storage', 'edge', 'demarc'] as const;
 
 export function emptyRackPlan(cooling: RackCooling = ''): SiteRackPlan {
-  const line = (): RackLine => ({ quantity: 0, standard: '' });
+  const line = (): RackLine => ({ quantity: 0, standard: '', cooling: '' });
   return {
     gpu: line(),
     cpu: line(),

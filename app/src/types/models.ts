@@ -15,9 +15,20 @@ export type RackStandard = '19" rack' | 'OCP v3 rack' | '';
 /** Cooling choice on the Racks section. Empty when an older mode does not map. */
 export type RackCooling = 'liquid' | 'hybrid' | 'air' | '';
 
+/**
+ * liquid, liquid/air, or air. Used beside capacity power and on each rack
+ * line. Empty until chosen. Not the Racks-section cooling (liquid / hybrid / air).
+ */
+export type CoolingCapability = 'liquid' | 'liquid/air' | 'air' | '';
+
+/** Rack-line count. `N/A` is stored apart from zero. */
+export type RackQuantity = number | 'N/A';
+
 export interface RackLine {
-  quantity: number;
+  quantity: RackQuantity;
   standard: RackStandard;
+  /** Line cooling. Empty on older records. Not the Racks-section cooling. */
+  cooling: CoolingCapability;
 }
 
 export interface SiteRackPlan {
@@ -241,6 +252,8 @@ export interface SiteBod {
   siteCode: string;
   location: string;
   powerBudgetMw: number;
+  /** Site Information cooling capability. Not the Racks cooling field. */
+  coolingCapability: CoolingCapability;
   gpuFamily: string;
   /** Follows the GPU family. Not typed separately. */
   gpuRail: SiteGpuRail;
@@ -289,6 +302,10 @@ export interface SiteBod {
   sla: string;
   /** Management plane switches. Same shape as North-South and East-West. */
   management: NetworkSwitchPlan;
+  /** IP subnet entered under Network switches. Empty on older records. */
+  ipSubnet: string;
+  /** VLAN entered with the IP subnet. Empty on older records. */
+  vlan: string;
   /** Rule failures at last save. Empty array when the saved record passed. */
   validation: SiteValidation;
   /**

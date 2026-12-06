@@ -192,10 +192,18 @@ function migrateSiteBods(siteBods: SiteBod[]): SiteBod[] {
         typeof s.powerBudgetMw === 'number' && Number.isFinite(s.powerBudgetMw)
           ? s.powerBudgetMw
           : 0,
+      coolingCapability:
+        s.coolingCapability === 'liquid' ||
+        s.coolingCapability === 'liquid/air' ||
+        s.coolingCapability === 'air'
+          ? s.coolingCapability
+          : '',
       suCount: typeof s.suCount === 'number' && Number.isFinite(s.suCount) ? s.suCount : 0,
       suBaselineOverride: textField(s.suBaselineOverride),
       coolant: textField(s.coolant),
       notes: textField(s.notes),
+      ipSubnet: textField(s.ipSubnet),
+      vlan: textField(s.vlan),
       coolingMode,
       cduTopology,
       cpu: {

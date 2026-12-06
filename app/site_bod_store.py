@@ -27,6 +27,7 @@ _HGX_RAIL = "HGX / NVL8 rack server"
 _RACK_RAIL = "Rack Scale / NVL72"
 _RACK_STANDARDS = frozenset({'19" rack', "OCP v3 rack"})
 _RACK_COOLINGS = frozenset({"liquid", "hybrid", "air"})
+_COOLING_CAPABILITIES = frozenset({"liquid", "liquid/air", "air"})
 _FABRICS = frozenset({"InfiniBand", "RoCEv2"})
 _RACK_LINES = ("gpu", "cpu", "storage", "edge", "demarc")
 _CATALOG_SOURCES = frozenset(
@@ -633,13 +634,31 @@ def _migrate_fabric(record: dict) -> str:
     return ""
 
 
+def _rack_quantity(value: object) -> int | str:
+    """A count, including 0, or N/A. Missing and invalid values stay 0."""
+    if isinstance(value, str) and value.strip().lower() == "n/a":
+        return "N/A"
+    if isinstance(value, bool):
+        return 0
+    if isinstance(value, str):
+        text = value.strip()
+        if not text.isdigit():
+            return 0
+        return int(text)
+    if isinstance(value, (int, float)):
+        n = int(value)
+        return n if n >= 0 else 0
+    return 0
+
+
 def _rack_line(value: object) -> dict:
     row = value if isinstance(value, dict) else {}
-    quantity = _opt_int(row.get("quantity"))
     standard = row.get("standard")
+    cooling = row.get("cooling")
     return {
-        "quantity": quantity if quantity is not None and quantity > 0 else 0,
+        "quantity": _rack_quantity(row.get("quantity")),
         "standard": standard if standard in _RACK_STANDARDS else "",
+        "cooling": cooling if cooling in _COOLING_CAPABILITIES else "",
     }
 
 
@@ -650,7 +669,7 @@ def _migrate_racks(record: dict) -> dict:
         cooling = raw["cooling"]
     elif record.get("coolingMode") in _RACK_COOLINGS:
         cooling = record["coolingMode"]
-    plan = {key: {"quantity": 0, "standard": ""} for key in _RACK_LINES}
+    plan = {key: {"quantity": 0, "standard": "", "cooling": ""} for key in _RACK_LINES}
     plan["cooling"] = cooling
     if not raw:
         return plan
@@ -760,6 +779,8 @@ def _ensure_shape(out: dict) -> None:
         "approvedAt",
         "issuedAt",
         "suBaselineOverride",
+        "ipSubnet",
+        "vlan",
     ):
         if not isinstance(out.get(key), str):
             out[key] = ""
@@ -795,6 +816,8 @@ def _ensure_shape(out: dict) -> None:
         ),
         "notes": storage.get("notes") if isinstance(storage.get("notes"), str) else "",
     }
+    capability = out.get("coolingCapability")
+    out["coolingCapability"] = capability if capability in _COOLING_CAPABILITIES else ""
     if out.get("coolingMode") not in ("liquid", "air", "hybrid", "rdhx"):
         out["coolingMode"] = "liquid"
     if out.get("cduTopology") not in ("in-rack", "end-of-row", "perimeter", "none (air-only)"):
