@@ -254,6 +254,8 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(site["gpuCount"], 576)
         self.assertEqual(site["projectType"], "")
         self.assertEqual(site["projectDetail"], "")
+        self.assertEqual(site["oemOdm"], "")
+        self.assertEqual(site["gpuFamily"], "B300")
         self.assertEqual(site["id"], "bod-partial")
 
     def test_project_scope_persists_and_older_records_stay_empty(self) -> None:
@@ -306,6 +308,63 @@ class StoreTests(unittest.TestCase):
         raw = json.loads((folder / "record.json").read_text(encoding="utf-8"))
         self.assertNotIn("projectType", raw)
         self.assertNotIn("projectDetail", raw)
+
+    def test_oem_odm_persists_and_older_records_stay_empty(self) -> None:
+        saved = self.store.upsert(
+            "bod-oem",
+            {"name": "OEM", "gpuFamily": "B300", "suCount": 1, "oemOdm": "SuperMicro"},
+            artifact=None,
+            rack=None,
+        )
+        site = saved["siteBod"]
+        self.assertEqual(site["oemOdm"], "SuperMicro")
+        self.assertEqual(site["gpuFamily"], "B300")
+        self.assertEqual(site["gpuRail"], "HGX / NVL8 rack server")
+        self.assertEqual(site["gpuCount"], 576)
+        record_path = Path(self.tmp.name) / "site-bods" / "bod-oem" / "record.json"
+        on_disk = json.loads(record_path.read_text(encoding="utf-8"))
+        self.assertEqual(on_disk["oemOdm"], "SuperMicro")
+        again = SiteBodStore(self.tmp.name).snapshot()
+        found = next(row for row in again["siteBods"] if row["id"] == "bod-oem")
+        self.assertEqual(found["oemOdm"], "SuperMicro")
+        self.assertEqual(found["gpuFamily"], "B300")
+
+        for choice in ("Dell", "HPE", "Lenovo", "ODM"):
+            updated = self.store.upsert(
+                "bod-oem",
+                {"name": "OEM", "gpuFamily": "B300", "suCount": 1, "oemOdm": choice},
+                artifact=None,
+                rack=None,
+            )
+            self.assertEqual(updated["siteBod"]["oemOdm"], choice)
+            self.assertEqual(updated["siteBod"]["gpuFamily"], "B300")
+            self.assertEqual(updated["siteBod"]["gpuCount"], 576)
+
+        rejected = self.store.upsert(
+            "bod-oem-bad",
+            {"name": "Bad OEM", "gpuFamily": "GB300", "suCount": 1, "oemOdm": "Super Micro"},
+            artifact=None,
+            rack=None,
+        )
+        self.assertEqual(rejected["siteBod"]["oemOdm"], "")
+        self.assertEqual(rejected["siteBod"]["gpuFamily"], "GB300")
+        self.assertEqual(rejected["siteBod"]["gpuRail"], "Rack Scale / NVL72")
+        self.assertEqual(rejected["siteBod"]["gpuCount"], 1152)
+
+        folder = Path(self.tmp.name) / "site-bods" / "bod-old-oem"
+        folder.mkdir(parents=True)
+        (folder / "record.json").write_text(
+            json.dumps({"id": "bod-old-oem", "name": "Before OEM", "gpuFamily": "H100"})
+            + "\n",
+            encoding="utf-8",
+        )
+        opened = SiteBodStore(self.tmp.name).snapshot()
+        old = next(row for row in opened["siteBods"] if row["id"] == "bod-old-oem")
+        self.assertEqual(old["name"], "Before OEM")
+        self.assertEqual(old["gpuFamily"], "H100")
+        self.assertEqual(old["oemOdm"], "")
+        raw = json.loads((folder / "record.json").read_text(encoding="utf-8"))
+        self.assertNotIn("oemOdm", raw)
 
     def test_cpu_storage_vendor_version_and_total_pb_persist(self) -> None:
         saved = self.store.upsert(

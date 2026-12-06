@@ -34,6 +34,7 @@ import { downloadJson } from '../lib/siteBodImport';
 import {
   EDGE_SCOPES,
   NETRIS_DEPLOYMENTS,
+  OEM_ODM_OPTIONS,
   PROJECT_TYPES,
   REVISION_LABEL,
   SUBNET_VLAN_GROUPS,
@@ -43,6 +44,7 @@ import {
   type FeedSide,
   type EdgeScope,
   type NetrisDeployment,
+  type OemOdm,
   type ProjectType,
   type RackCooling,
   type RackQuantity,
@@ -172,6 +174,7 @@ function siteFields(
     powerBudgetMw: site.powerBudgetMw,
     coolingCapability: site.coolingCapability,
     gpuFamily: site.gpuFamily,
+    oemOdm: site.oemOdm,
     gpuRail: site.gpuRail,
     hgxNodeCount: site.hgxNodeCount,
     nvl72RackCount: site.nvl72RackCount,
@@ -631,6 +634,22 @@ function SiteBodEditor() {
                 <strong>{form.gpuRail}</strong>
                 <span>Set by the GPU family.</span>
               </div>
+            </div>
+            <div className="field span-3" style={{ maxWidth: '16rem' }}>
+              <label htmlFor="oemOdm">OEM/ODM</label>
+              <select
+                id="oemOdm"
+                value={form.oemOdm}
+                onChange={(e) => set('oemOdm', e.target.value as OemOdm)}
+                required
+              >
+                {form.oemOdm === '' && <option value="">Select</option>}
+                {OEM_ODM_OPTIONS.map((option) => (
+                  <option key={option} value={option}>
+                    {option}
+                  </option>
+                ))}
+              </select>
             </div>
             <div className="field">
               <label htmlFor="suCount">SU count</label>
