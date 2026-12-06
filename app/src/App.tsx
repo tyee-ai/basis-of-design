@@ -11,6 +11,7 @@ import { Standards } from './pages/Standards';
 import { RackTypes } from './pages/RackTypes';
 import { Reachability } from './pages/Reachability';
 import { SitePackage } from './pages/SitePackage';
+import { DistributionReport } from './pages/DistributionReport';
 import { RequireSession } from './components/RequireSession';
 
 export default function App() {
@@ -39,6 +40,7 @@ export default function App() {
             path="sites/:id/procurement"
             element={<SitePackage kind="procurement" />}
           />
+          <Route path="sites/:id/distribution" element={<DistributionReport />} />
           <Route path="sites/:id" element={<SiteBodForm />} />
           <Route
             path="standards"

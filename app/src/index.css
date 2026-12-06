@@ -1141,6 +1141,70 @@ table.data td.row-label {
   font-size: 0.88rem;
 }
 
+.report-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  margin: 0;
+}
+
+.report-fields > div {
+  display: grid;
+  grid-template-columns: minmax(9rem, 16rem) 1fr;
+  gap: 0.25rem 1rem;
+  break-inside: avoid;
+}
+
+.report-fields dt {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.report-fields dd {
+  margin: 0;
+  color: var(--ink);
+  white-space: pre-wrap;
+}
+
+.report-prose {
+  color: var(--ink);
+  white-space: pre-wrap;
+  margin-bottom: 0;
+}
+
+@media print {
+  .sidebar,
+  .no-print {
+    display: none !important;
+  }
+
+  .app-shell {
+    display: block;
+  }
+
+  body {
+    background: #fff;
+  }
+
+  .main {
+    max-width: none;
+    padding: 0;
+  }
+
+  .panel {
+    box-shadow: none;
+  }
+
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
+}
+
 @media (max-width: 900px) {
   .app-shell {
     grid-template-columns: 1fr;

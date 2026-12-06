@@ -369,8 +369,8 @@ function SiteBodEditor() {
           <h1>{existing ? 'Edit site BoD' : 'Create site BoD'}</h1>
           <p className="lede">
             Site information, engineering checks, and the Master Basis of Design.
-            Facility, network, deployment, and procurement packages open from
-            the saved record.
+            Facility, network, deployment, and procurement packages, and the
+            distribution report, open from the saved record.
           </p>
         </div>
         <div className="actions">
@@ -390,6 +390,9 @@ function SiteBodEditor() {
               </Link>
               <Link className="btn" to={`/sites/${existing.id}/procurement`}>
                 Procurement
+              </Link>
+              <Link className="btn" to={`/sites/${existing.id}/distribution`}>
+                Distribution report
               </Link>
               <Link className="btn" to={`/rack-types?site=${existing.id}`}>
                 Rack matrix
@@ -1474,10 +1477,14 @@ function SiteBodEditor() {
                 <Link className="btn" to={`/sites/${existing.id}/procurement`}>
                   Procurement package
                 </Link>
+                <Link className="btn" to={`/sites/${existing.id}/distribution`}>
+                  Distribution report
+                </Link>
               </>
             ) : (
               <p className="panel-meta" style={{ margin: 0 }}>
-                Save the site BoD to open the four packages.
+                Save the site BoD to open the four packages and the distribution
+                report.
               </p>
             )}
           </div>

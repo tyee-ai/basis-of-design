@@ -61,6 +61,7 @@ python3 status_server.py
 | Templates | `/templates` | Seeded canonical set + add custom; open modules (CPU Node 2.0 at `/templates/tmpl-canonical/modules/cpu-nodes`) |
 | Create / edit site BoD | `/sites/new`, `/sites/:id` | Requirements, SU sizing, N-S/E-W/management, CPU, storage, engineering checks, draft / issued / approved |
 | Packages | `/sites/:id/facility` and `/network`, `/deployment`, `/procurement` | Generated from the saved site record. Download Markdown. Word files stay Word |
+| Distribution report | `/sites/:id/distribution` | Full saved record for distribution. Empty fields omitted. Download a print-ready page or print to PDF. Only after the site is saved |
 | Add existing site BoD | `/sites/import` | Word (.docx) stored as original binary artifact (download as .docx; name/code from filename); JSON / Markdown import; or register identity + artifact |
 | Standards & defaults | `/standards` → section pages | Network Plane Naming, SU Baseline, Data Center Cooling, Power, Equipment catalog, Workflow |
 | Rack types matrix | `/rack-types?site=` | Foundation §3 columns by rack role |
