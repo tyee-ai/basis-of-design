@@ -214,13 +214,22 @@ export interface NetworkSwitchPlan {
 export interface CpuPlan {
   nodeCount: number;
   rackCount: number;
+  /** OEM / vendor for CPU nodes. Empty on records that have not been filled. */
+  vendor: string;
+  /** Current CPU node standard version. Empty until filled. */
+  currentStandardVersion: string;
   notes: string;
 }
 
 export interface StoragePlan {
   nodeCount: number;
+  /** Total storage in PB. The only storage-capacity number on the site. */
   capacityPb: number;
   rackCount: number;
+  /** OEM / vendor for storage nodes. Empty on records that have not been filled. */
+  vendor: string;
+  /** Current storage standard version. Empty until filled. */
+  currentStandardVersion: string;
   notes: string;
 }
 

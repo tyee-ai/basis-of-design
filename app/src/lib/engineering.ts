@@ -273,13 +273,13 @@ export function evaluateSite(
     ),
     check(
       'capacity-storage',
-      'Capacity — storage',
+      'Total storage (PB)',
       storageNodes <= 0 || storagePb > 0,
       storageNodes <= 0
-        ? 'No storage nodes, so storage capacity is not required.'
+        ? 'No storage nodes, so total storage is not required.'
         : storagePb > 0
           ? `${storagePb} PB`
-          : 'Storage capacity is required when storage nodes are set.',
+          : 'Total storage in PB is required when storage nodes are set.',
     ),
     check(
       'sla',

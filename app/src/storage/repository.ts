@@ -207,6 +207,8 @@ function migrateSiteBods(siteBods: SiteBod[]): SiteBod[] {
           typeof s.cpu?.rackCount === 'number' && Number.isFinite(s.cpu.rackCount)
             ? s.cpu.rackCount
             : 0,
+        vendor: textField(s.cpu?.vendor),
+        currentStandardVersion: textField(s.cpu?.currentStandardVersion),
         notes: textField(s.cpu?.notes),
       },
       storage: {
@@ -222,6 +224,8 @@ function migrateSiteBods(siteBods: SiteBod[]): SiteBod[] {
           typeof s.storage?.rackCount === 'number' && Number.isFinite(s.storage.rackCount)
             ? s.storage.rackCount
             : 0,
+        vendor: textField(s.storage?.vendor),
+        currentStandardVersion: textField(s.storage?.currentStandardVersion),
         notes: textField(s.storage?.notes),
       },
       northSouth: migrateSwitchPlan(s.northSouth),

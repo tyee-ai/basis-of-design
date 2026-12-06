@@ -477,8 +477,8 @@ def canonical_failures(record: dict) -> list[dict]:
     ):
         add(
             "capacity-storage",
-            "Capacity — storage",
-            "Storage capacity is required when storage nodes are set.",
+            "Total storage (PB)",
+            "Total storage in PB is required when storage nodes are set.",
         )
     sla = record.get("sla") if isinstance(record.get("sla"), str) else ""
     if not sla.strip():
@@ -773,6 +773,12 @@ def _ensure_shape(out: dict) -> None:
     out["cpu"] = {
         "nodeCount": _as_int(cpu.get("nodeCount")),
         "rackCount": _as_int(cpu.get("rackCount")),
+        "vendor": cpu.get("vendor") if isinstance(cpu.get("vendor"), str) else "",
+        "currentStandardVersion": (
+            cpu.get("currentStandardVersion")
+            if isinstance(cpu.get("currentStandardVersion"), str)
+            else ""
+        ),
         "notes": cpu.get("notes") if isinstance(cpu.get("notes"), str) else "",
     }
     storage = out.get("storage") if isinstance(out.get("storage"), dict) else {}
@@ -781,6 +787,12 @@ def _ensure_shape(out: dict) -> None:
         "nodeCount": _as_int(storage.get("nodeCount")),
         "capacityPb": cap if not isinstance(cap, bool) and isinstance(cap, (int, float)) else 0,
         "rackCount": _as_int(storage.get("rackCount")),
+        "vendor": storage.get("vendor") if isinstance(storage.get("vendor"), str) else "",
+        "currentStandardVersion": (
+            storage.get("currentStandardVersion")
+            if isinstance(storage.get("currentStandardVersion"), str)
+            else ""
+        ),
         "notes": storage.get("notes") if isinstance(storage.get("notes"), str) else "",
     }
     if out.get("coolingMode") not in ("liquid", "air", "hybrid", "rdhx"):

@@ -361,23 +361,7 @@ function SiteBodEditor() {
                 <span>Set by the GPU family.</span>
               </div>
             </div>
-            <div className="field">
-              <label htmlFor="storCap">Capacity — storage (PB)</label>
-              <input
-                id="storCap"
-                type="number"
-                min={0}
-                step={0.1}
-                value={form.storage.capacityPb}
-                onChange={(e) =>
-                  set('storage', {
-                    ...form.storage,
-                    capacityPb: Number(e.target.value) || 0,
-                  })
-                }
-              />
-            </div>
-            <div className="field span-2">
+            <div className="field span-3">
               <label htmlFor="sla">SLA</label>
               <input
                 id="sla"
@@ -591,6 +575,30 @@ function SiteBodEditor() {
                 }
               />
             </div>
+            <div className="field">
+              <label htmlFor="cpuVendor">CPU vendor</label>
+              <input
+                id="cpuVendor"
+                value={form.cpu.vendor}
+                onChange={(e) =>
+                  set('cpu', { ...form.cpu, vendor: e.target.value })
+                }
+                placeholder="OEM / vendor"
+              />
+            </div>
+            <div className="field span-3">
+              <label htmlFor="cpuStandardVersion">CPU current standard version</label>
+              <input
+                id="cpuStandardVersion"
+                value={form.cpu.currentStandardVersion}
+                onChange={(e) =>
+                  set('cpu', {
+                    ...form.cpu,
+                    currentStandardVersion: e.target.value,
+                  })
+                }
+              />
+            </div>
             <div className="field span-3">
               <label htmlFor="cpuNotes">CPU notes</label>
               <input
@@ -627,6 +635,48 @@ function SiteBodEditor() {
                   set('storage', {
                     ...form.storage,
                     rackCount: Number(e.target.value) || 0,
+                  })
+                }
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="storCap">Total storage (PB)</label>
+              <input
+                id="storCap"
+                type="number"
+                min={0}
+                step={0.1}
+                value={form.storage.capacityPb}
+                onChange={(e) =>
+                  set('storage', {
+                    ...form.storage,
+                    capacityPb: Number(e.target.value) || 0,
+                  })
+                }
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="storVendor">Storage vendor</label>
+              <input
+                id="storVendor"
+                value={form.storage.vendor}
+                onChange={(e) =>
+                  set('storage', { ...form.storage, vendor: e.target.value })
+                }
+                placeholder="OEM / vendor"
+              />
+            </div>
+            <div className="field span-2">
+              <label htmlFor="storStandardVersion">
+                Storage current standard version
+              </label>
+              <input
+                id="storStandardVersion"
+                value={form.storage.currentStandardVersion}
+                onChange={(e) =>
+                  set('storage', {
+                    ...form.storage,
+                    currentStandardVersion: e.target.value,
                   })
                 }
               />

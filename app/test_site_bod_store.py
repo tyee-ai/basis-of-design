@@ -237,11 +237,74 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(site["coolant"], "")
         self.assertEqual(site["sla"], "")
         self.assertEqual(site["cpu"]["nodeCount"], 0)
+        self.assertEqual(site["cpu"]["vendor"], "")
+        self.assertEqual(site["cpu"]["currentStandardVersion"], "")
         self.assertEqual(site["storage"]["nodeCount"], 0)
+        self.assertEqual(site["storage"]["capacityPb"], 0)
+        self.assertEqual(site["storage"]["vendor"], "")
+        self.assertEqual(site["storage"]["currentStandardVersion"], "")
         self.assertEqual(site["northSouth"]["leafCount"], 0)
         self.assertEqual(site["hgxNodeCount"], 72)
         self.assertEqual(site["gpuCount"], 576)
         self.assertEqual(site["id"], "bod-partial")
+
+    def test_cpu_storage_vendor_version_and_total_pb_persist(self) -> None:
+        saved = self.store.upsert(
+            "bod-cpu-stor",
+            {
+                "name": "CPU and storage",
+                "cpu": {
+                    "nodeCount": 4,
+                    "rackCount": 1,
+                    "vendor": "Dell",
+                    "currentStandardVersion": "CPU Node 2.0",
+                    "notes": "air",
+                },
+                "storage": {
+                    "nodeCount": 8,
+                    "rackCount": 2,
+                    "capacityPb": 3.5,
+                    "vendor": "VAST",
+                    "currentStandardVersion": "Storage 2.0",
+                    "notes": "scratch",
+                },
+            },
+            artifact=None,
+            rack=None,
+        )
+        site = saved["siteBod"]
+        self.assertEqual(site["cpu"]["vendor"], "Dell")
+        self.assertEqual(site["cpu"]["currentStandardVersion"], "CPU Node 2.0")
+        self.assertEqual(site["storage"]["vendor"], "VAST")
+        self.assertEqual(site["storage"]["currentStandardVersion"], "Storage 2.0")
+        self.assertEqual(site["storage"]["capacityPb"], 3.5)
+        record_path = Path(self.tmp.name) / "site-bods" / "bod-cpu-stor" / "record.json"
+        on_disk = json.loads(record_path.read_text(encoding="utf-8"))
+        self.assertEqual(on_disk["cpu"]["vendor"], "Dell")
+        self.assertEqual(on_disk["cpu"]["currentStandardVersion"], "CPU Node 2.0")
+        self.assertEqual(on_disk["storage"]["vendor"], "VAST")
+        self.assertEqual(on_disk["storage"]["currentStandardVersion"], "Storage 2.0")
+        self.assertEqual(on_disk["storage"]["capacityPb"], 3.5)
+        again = SiteBodStore(self.tmp.name).snapshot()
+        found = next(row for row in again["siteBods"] if row["id"] == "bod-cpu-stor")
+        self.assertEqual(found["storage"]["capacityPb"], 3.5)
+        self.assertEqual(found["cpu"]["currentStandardVersion"], "CPU Node 2.0")
+
+        legacy = self.store.upsert(
+            "bod-legacy-pb",
+            {
+                "name": "Legacy PB",
+                "storage": {"nodeCount": 2, "capacityPb": 12, "rackCount": 1},
+            },
+            artifact=None,
+            rack=None,
+        )
+        old = legacy["siteBod"]
+        self.assertEqual(old["storage"]["capacityPb"], 12)
+        self.assertEqual(old["storage"]["vendor"], "")
+        self.assertEqual(old["storage"]["currentStandardVersion"], "")
+        self.assertEqual(old["cpu"]["vendor"], "")
+        self.assertEqual(old["cpu"]["currentStandardVersion"], "")
 
     def test_legacy_hgx_count_becomes_nodes(self) -> None:
         saved = self.store.upsert(

@@ -73,6 +73,11 @@ function asCpu(v: unknown, fallback: CpuPlan): CpuPlan {
   return {
     nodeCount: asNumber(v.nodeCount, fallback.nodeCount),
     rackCount: asNumber(v.rackCount, fallback.rackCount),
+    vendor: asString(v.vendor, fallback.vendor),
+    currentStandardVersion: asString(
+      v.currentStandardVersion,
+      fallback.currentStandardVersion,
+    ),
     notes: asString(v.notes, fallback.notes),
   };
 }
@@ -83,6 +88,11 @@ function asStorage(v: unknown, fallback: StoragePlan): StoragePlan {
     nodeCount: asNumber(v.nodeCount, fallback.nodeCount),
     capacityPb: asNumber(v.capacityPb, fallback.capacityPb),
     rackCount: asNumber(v.rackCount, fallback.rackCount),
+    vendor: asString(v.vendor, fallback.vendor),
+    currentStandardVersion: asString(
+      v.currentStandardVersion,
+      fallback.currentStandardVersion,
+    ),
     notes: asString(v.notes, fallback.notes),
   };
 }
