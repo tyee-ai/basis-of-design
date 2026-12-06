@@ -30,7 +30,16 @@ _RACK_STANDARDS = frozenset({'19" rack', "OCP v3 rack"})
 _RACK_COOLINGS = frozenset({"liquid", "hybrid", "air"})
 _COOLING_CAPABILITIES = frozenset({"liquid", "liquid/air", "air"})
 _FABRICS = frozenset({"InfiniBand", "RoCEv2"})
-_RACK_LINES = ("gpu", "cpu", "storage", "edge", "demarc")
+_RACK_LINE_CHECKS = (
+    ("gpu", "GPU"),
+    ("cpu", "CPU"),
+    ("storage", "Storage"),
+    ("edge", "Edge"),
+    ("demarc", "Demarc"),
+    ("eastWestNetwork", "East-West network"),
+    ("northSouthNetwork", "North-South network"),
+)
+_RACK_LINES = tuple(key for key, _label in _RACK_LINE_CHECKS)
 _CATALOG_SOURCES = frozenset(
     {
         "gpuNodes",
@@ -923,13 +932,7 @@ def canonical_failures(record: dict) -> list[dict]:
     else:
         rack_problems: list[str] = []
         rack_states: list[str] = []
-        for key, label in (
-            ("gpu", "GPU"),
-            ("cpu", "CPU"),
-            ("storage", "Storage"),
-            ("edge", "Edge"),
-            ("demarc", "Demarc"),
-        ):
+        for key, label in _RACK_LINE_CHECKS:
             line = racks.get(key) if isinstance(racks.get(key), dict) else {}
             quantity = line.get("quantity", 0)
             quantity_state = (

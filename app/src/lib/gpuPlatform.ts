@@ -168,7 +168,15 @@ function rackLine(value: unknown): RackLine {
   };
 }
 
-const RACK_LINES = ['gpu', 'cpu', 'storage', 'edge', 'demarc'] as const;
+const RACK_LINES = [
+  'gpu',
+  'cpu',
+  'storage',
+  'edge',
+  'demarc',
+  'eastWestNetwork',
+  'northSouthNetwork',
+] as const;
 
 export function emptyRackPlan(cooling: RackCooling = ''): SiteRackPlan {
   const line = (): RackLine => ({ quantity: 0, standard: '', cooling: '' });
@@ -178,6 +186,8 @@ export function emptyRackPlan(cooling: RackCooling = ''): SiteRackPlan {
     storage: line(),
     edge: line(),
     demarc: line(),
+    eastWestNetwork: line(),
+    northSouthNetwork: line(),
     cooling,
   };
 }

@@ -65,6 +65,8 @@ const RACK_LINES = [
   ['storage', 'Storage racks'],
   ['edge', 'Edge racks'],
   ['demarc', 'Demarc racks'],
+  ['eastWestNetwork', 'East-West network'],
+  ['northSouthNetwork', 'North-South network'],
 ] as const;
 
 const RACK_STANDARDS: RackStandard[] = ['19" rack', 'OCP v3 rack'];
@@ -194,6 +196,8 @@ function siteFields(
       storage: { ...site.racks.storage },
       edge: { ...site.racks.edge },
       demarc: { ...site.racks.demarc },
+      eastWestNetwork: { ...site.racks.eastWestNetwork },
+      northSouthNetwork: { ...site.racks.northSouthNetwork },
       cooling: site.racks.cooling,
     },
     suCount: site.suCount,

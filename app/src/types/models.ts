@@ -56,6 +56,10 @@ export interface SiteRackPlan {
   storage: RackLine;
   edge: RackLine;
   demarc: RackLine;
+  /** East-West network racks. Quantity 0 on records that predate this line. */
+  eastWestNetwork: RackLine;
+  /** North-South network racks. Quantity 0 on records that predate this line. */
+  northSouthNetwork: RackLine;
   cooling: RackCooling;
 }
 

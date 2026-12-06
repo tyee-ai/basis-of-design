@@ -243,9 +243,18 @@ function facilityPackage(
         {
           kind: 'table',
           headers: ['Line', 'Quantity', 'Standard'],
-          rows: (['gpu', 'cpu', 'storage', 'edge', 'demarc'] as const).map((key) => {
+          rows: (
+            [
+              ['gpu', 'GPU'],
+              ['cpu', 'CPU'],
+              ['storage', 'Storage'],
+              ['edge', 'Edge'],
+              ['demarc', 'Demarc'],
+              ['eastWestNetwork', 'East-West network'],
+              ['northSouthNetwork', 'North-South network'],
+            ] as const
+          ).map(([key, label]) => {
             const line = site.racks?.[key];
-            const label = key === 'gpu' ? 'GPU' : key === 'cpu' ? 'CPU' : key[0].toUpperCase() + key.slice(1);
             return [label, String(line?.quantity ?? 0), line?.standard || '—'];
           }),
         },
