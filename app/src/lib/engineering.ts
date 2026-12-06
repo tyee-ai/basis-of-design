@@ -1,14 +1,21 @@
-import { defaultCatalog } from '../data/catalog';
 import { defaultStandards } from '../data/seed';
-import { canonicalRailFor, gpuMath } from './gpuPlatform';
-import type {
-  CatalogItem,
-  CatalogQuantitySource,
-  NetworkSwitchPlan,
-  ProjectStandards,
-  SiteBod,
-  SuBaseline,
-  ValidationFailure,
+import { canonicalRailFor, gpuMath, siteRailFor } from './gpuPlatform';
+import { httpUrlField } from './httpUrl';
+import {
+  EDGE_SCOPES,
+  NETRIS_DEPLOYMENTS,
+  OEM_ODM_OPTIONS,
+  PROJECT_TYPES,
+  SUBNET_VLAN_GROUPS,
+  TARGET_USES,
+  type CatalogItem,
+  type CatalogQuantitySource,
+  type NetworkSwitchPlan,
+  type ProjectStandards,
+  type SiteBod,
+  type SubnetVlanLine,
+  type SuBaseline,
+  type ValidationFailure,
 } from '../types/models';
 
 const GPU_COUNT_COMMENT = 'Enter Node counts for HGX or NVL72.';
@@ -245,247 +252,552 @@ function check(
   return { id, rule, status, passed: status === 'pass', detail };
 }
 
-/**
- * 0 is the unset number on this form (a cleared input is stored as 0).
- * A negative value, or a positive value under the minimum, does not match.
- */
-function countStatus(value: number, minimum: number): CheckStatus {
-  if (typeof value !== 'number' || !Number.isFinite(value) || value === 0) return 'incomplete';
-  if (value < minimum) return 'fail';
-  return 'pass';
+/** Empty, present but outside the standard, or usable. */
+type FieldState = 'empty' | 'invalid' | 'valid';
+
+const COOLING_MODES = ['liquid', 'air', 'hybrid', 'rdhx'] as const;
+const COOLING_CAPABILITIES = ['liquid', 'liquid/air', 'air'] as const;
+const RACK_SECTION_COOLINGS = ['liquid', 'hybrid', 'air'] as const;
+const RACK_STANDARDS = ['19" rack', 'OCP v3 rack'] as const;
+const CDU_TOPOLOGIES = ['in-rack', 'end-of-row', 'perimeter', 'none (air-only)'] as const;
+const EAST_WEST_FABRICS = ['InfiniBand', 'RoCEv2'] as const;
+const RACK_LINE_KEYS = [
+  ['gpu', 'GPU'],
+  ['cpu', 'CPU'],
+  ['storage', 'Storage'],
+  ['edge', 'Edge'],
+  ['demarc', 'Demarc'],
+] as const;
+
+function sectionStatus(states: FieldState[]): CheckStatus {
+  if (states.length === 0 || states.every((state) => state === 'empty')) return 'incomplete';
+  if (states.every((state) => state === 'valid')) return 'pass';
+  return 'fail';
 }
 
-/** Greater than zero. 0 is unset; a negative budget does not match. */
-function positiveStatus(value: number): CheckStatus {
-  if (typeof value !== 'number' || !Number.isFinite(value) || value === 0) return 'incomplete';
-  if (value < 0) return 'fail';
-  return 'pass';
+function sectionCheck(
+  id: string,
+  rule: string,
+  states: FieldState[],
+  passDetail: string,
+  problems: string[],
+): DesignCheck {
+  const status = sectionStatus(states);
+  const detail =
+    status === 'pass'
+      ? passDetail
+      : status === 'incomplete'
+        ? 'Nothing is entered in this section.'
+        : [...new Set(problems)].join(' ') || 'This section does not match the standard.';
+  return check(id, rule, status, detail);
+}
+
+function textState(value: unknown): FieldState {
+  return text(value).trim() ? 'valid' : 'empty';
+}
+
+function choiceState(value: unknown, options: readonly string[]): FieldState {
+  const raw = text(value).trim();
+  if (!raw) return 'empty';
+  return options.includes(raw) ? 'valid' : 'invalid';
+}
+
+/** 0 is unset. A negative value, or a value under the minimum, does not match. */
+function minCountState(value: unknown, minimum: number): FieldState {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value === 0) return 'empty';
+  if (value < minimum) return 'invalid';
+  return 'valid';
+}
+
+function positiveState(value: unknown): FieldState {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value === 0) return 'empty';
+  if (value < 0) return 'invalid';
+  return 'valid';
+}
+
+function temperatureState(value: unknown): FieldState {
+  return typeof value === 'number' && Number.isFinite(value) ? 'valid' : 'empty';
+}
+
+function urlState(value: unknown): FieldState {
+  const raw = text(value).trim();
+  if (!raw) return 'empty';
+  return httpUrlField(raw) ? 'valid' : 'invalid';
+}
+
+function keep(state: FieldState, problems: string[], message: string): FieldState {
+  if (state !== 'valid') problems.push(message);
+  return state;
+}
+
+function needsFluid(mode: string): boolean {
+  return mode === 'liquid' || mode === 'hybrid' || mode === 'rdhx';
+}
+
+function ipv4Cidr(value: string): boolean {
+  const match = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})\/(\d{1,2})$/.exec(value.trim());
+  if (!match) return false;
+  const octets = [1, 2, 3, 4].map((index) => Number(match[index]));
+  const prefix = Number(match[5]);
+  return octets.every((octet) => octet <= 255) && prefix <= 32;
+}
+
+function vlanOk(value: string): boolean {
+  if (!/^\d{1,4}$/.test(value.trim())) return false;
+  const id = Number(value);
+  return id >= 1 && id <= 4094;
+}
+
+function subnetLineState(line: SubnetVlanLine | undefined): FieldState {
+  const subnet = text(line?.subnet).trim();
+  const vlan = text(line?.vlan).trim();
+  if (!subnet && !vlan) return 'empty';
+  if (!subnet || !vlan || !ipv4Cidr(subnet) || !vlanOk(vlan)) return 'invalid';
+  return 'valid';
+}
+
+function subnetGroupState(lines: SubnetVlanLine[] | undefined): FieldState {
+  const present = (lines ?? []).map(subnetLineState).filter((state) => state !== 'empty');
+  if (present.length === 0) return 'empty';
+  return present.every((state) => state === 'valid') ? 'valid' : 'invalid';
+}
+
+function subnetGroupProblem(label: string, lines: SubnetVlanLine[] | undefined): string {
+  for (const line of lines ?? []) {
+    const subnet = text(line?.subnet).trim();
+    const vlan = text(line?.vlan).trim();
+    if (!subnet && !vlan) continue;
+    if (!subnet || !vlan) return `${label} needs both an IP subnet and a VLAN.`;
+    if (!ipv4Cidr(subnet)) {
+      return `${label} subnet must be an IPv4 CIDR, such as 10.0.0.0/24.`;
+    }
+    if (!vlanOk(vlan)) return `${label} VLAN must be a number from 1 to 4094.`;
+  }
+  return `${label} needs an IP subnet and a VLAN.`;
+}
+
+function leafState(plan: NetworkSwitchPlan | undefined): FieldState {
+  return minCountState(plan ? count(plan.leafCount) : 0, 1);
+}
+
+function scopedSection(
+  id: string,
+  rule: string,
+  scope: string,
+  rest: { state: FieldState; problem: string }[],
+  passDetail: string,
+): DesignCheck {
+  const scopeState = choiceState(scope, EDGE_SCOPES);
+  if (scopeState === 'valid' && scope === 'Not in scope') {
+    return check(id, rule, 'pass', 'Not in scope.');
+  }
+  const restStates = rest.map((item) => item.state);
+  if (scopeState === 'empty' && restStates.every((state) => state === 'empty')) {
+    return check(id, rule, 'incomplete', 'Nothing is entered in this section.');
+  }
+  const problems: string[] = [];
+  const states = [
+    keep(
+      scopeState,
+      problems,
+      scopeState === 'invalid' ? 'Scope does not match the standard.' : 'Scope is required.',
+    ),
+    ...rest.map((item) => keep(item.state, problems, item.problem)),
+  ];
+  return sectionCheck(id, rule, states, passDetail, problems);
 }
 
 /**
- * Design rules from the current standards, the canonical SU table, and the
- * equipment catalog. SU sizes come only from the documented baselines.
+ * One engineering line per site-form section. Empty is failed - incomplete.
+ * A value that misses the standard is fail. Approval waits until every line is pass.
  */
 export function evaluateSite(
   site: SiteBod,
   standards: ProjectStandards,
-  catalog: CatalogItem[],
+  _catalog: CatalogItem[],
 ): Evaluation {
   const design = deriveDesign(site);
-  const siteCode = text(site.siteCode);
-  const location = text(site.location);
-  const gpuFamily = text(site.gpuFamily);
-  const sla = text(site.sla);
-  const coolant = text(site.coolant);
-  const cpuNodes = count(site.cpu?.nodeCount);
-  const cpuRacks = count(site.cpu?.rackCount);
-  const storageNodes = count(site.storage?.nodeCount);
-  const storageRacks = count(site.storage?.rackCount);
-  const storagePb = count(site.storage?.capacityPb);
-  const coolingNeedsFluid =
-    site.coolingMode === 'liquid' ||
-    site.coolingMode === 'hybrid' ||
-    site.coolingMode === 'rdhx';
   const drift = standardsDrift(standards);
-  const parts = (catalog.length ? catalog : defaultCatalog()).filter((item) =>
-    item.partNumber.trim(),
+  const gpuFamily = text(site.gpuFamily);
+  const familyState: FieldState = !gpuFamily.trim()
+    ? 'empty'
+    : gpuFamilyMatches(gpuFamily)
+      ? 'valid'
+      : 'invalid';
+  const override = text(site.suBaselineOverride).trim();
+  const baselineState: FieldState =
+    design.baseline || override ? 'valid' : familyState === 'valid' ? 'invalid' : 'empty';
+  const gpuCountState: FieldState =
+    familyState === 'empty'
+      ? 'empty'
+      : familyState === 'invalid'
+        ? 'invalid'
+        : design.gpuCount == null
+          ? 'empty'
+          : design.gpuCount > 0
+            ? 'valid'
+            : 'invalid';
+  const railState: FieldState =
+    familyState === 'empty'
+      ? 'empty'
+      : familyState !== 'valid'
+        ? 'valid'
+        : text(site.gpuRail) === siteRailFor(gpuFamily)
+          ? 'valid'
+          : text(site.gpuRail).trim()
+            ? 'invalid'
+            : 'empty';
+  const mode = text(site.coolingMode);
+  const cduValue = text(site.cduTopology).trim();
+  const cduState: FieldState = !cduValue
+    ? 'empty'
+    : !CDU_TOPOLOGIES.includes(cduValue as (typeof CDU_TOPOLOGIES)[number])
+      ? 'invalid'
+      : needsFluid(mode) && cduValue === 'none (air-only)'
+        ? 'invalid'
+        : 'valid';
+  const coolantState: FieldState = mode === 'air' ? 'valid' : textState(site.coolant);
+
+  const nameProblems: string[] = [];
+  const nameStates = [
+    keep(textState(site.templateId), nameProblems, 'Template is required.'),
+    keep(textState(site.name), nameProblems, 'Project / BoD name is required.'),
+  ];
+
+  const scopeProblems: string[] = [];
+  const scopeStates = [
+    keep(
+      choiceState(site.projectType, PROJECT_TYPES),
+      scopeProblems,
+      'Type of project must be New, Refit, Move, or Expand.',
+    ),
+    keep(
+      choiceState(site.targetUse, TARGET_USES),
+      scopeProblems,
+      'Target use must be Eng/dev, Reserved, On Demand, or Lightning Platform.',
+    ),
+    keep(textState(site.projectDetail), scopeProblems, 'Project detail is required.'),
+  ];
+
+  const docFields = [
+    ['Rack Elevation', site.rackElevation],
+    ['Rack Layout', site.rackLayout],
+    ['P2P Matrix', site.p2pMatrix],
+  ] as const;
+  const docProblems: string[] = [];
+  const docStates = docFields.map(([label, value]) =>
+    keep(
+      urlState(value),
+      docProblems,
+      urlState(value) === 'invalid'
+        ? `${label} must be an http or https URL.`
+        : `${label} is required.`,
+    ),
   );
 
-  const siteCodePresent = Boolean(siteCode.trim());
-  const locationPresent = Boolean(location.trim());
-  const siteStatus: CheckStatus =
-    siteCodePresent && locationPresent
-      ? 'pass'
-      : siteCodePresent || locationPresent
-        ? 'fail'
-        : 'incomplete';
-  const familyPresent = Boolean(gpuFamily.trim());
-  const familyOk = gpuFamilyMatches(gpuFamily);
-  const gpuKnown = design.gpuCount != null && design.gpuCount > 0;
-  const gpuStatus: CheckStatus = !familyPresent
-    ? 'incomplete'
-    : !familyOk || (design.gpuCount != null && design.gpuCount <= 0)
-      ? 'fail'
-      : gpuKnown
-        ? 'pass'
-        : 'incomplete';
-  const gpuDetail = !familyOk
-    ? GPU_FAMILY_ERROR
-    : gpuKnown
-      ? `${design.gpuCount} GPUs. ${GPU_COUNT_COMMENT}`
-      : GPU_COUNT_COMMENT;
-  const override = (site.suBaselineOverride ?? '').trim();
-  const baselineStatus: CheckStatus = design.baseline
-    ? 'pass'
-    : override
-      ? 'pass'
-      : familyPresent
-        ? 'fail'
-        : 'incomplete';
-  const cduValue = text(site.cduTopology).trim();
-  const cduNone = site.cduTopology === 'none (air-only)';
-  const cduStatus: CheckStatus = !cduValue
-    ? 'incomplete'
-    : coolingNeedsFluid && cduNone
-      ? 'fail'
-      : 'pass';
-  const cduDetail = !cduValue
-    ? 'Select a CDU topology.'
-    : !coolingNeedsFluid && cduNone
-      ? 'Air cooling does not require a CDU.'
-      : coolingNeedsFluid && cduNone
-        ? 'CDU topology is required for liquid, hybrid, and RDHX.'
-        : cduValue;
-  const powerStatus = positiveStatus(site.powerBudgetMw);
-  const suStatus = countStatus(site.suCount, 1);
-  const storagePbStatus: CheckStatus =
-    storageNodes <= 0 ? 'pass' : storagePb > 0 ? 'pass' : storagePb < 0 ? 'fail' : 'incomplete';
-  const cpuRackStatus: CheckStatus =
-    cpuNodes <= 0 ? 'pass' : cpuRacks >= 1 ? 'pass' : cpuRacks < 0 ? 'fail' : 'incomplete';
-  const storageRackStatus: CheckStatus =
-    storageNodes <= 0
-      ? 'pass'
-      : storageRacks >= 1
-        ? 'pass'
-        : storageRacks < 0
-          ? 'fail'
-          : 'incomplete';
-  const nsStatus = countStatus(design.nsLeaf, 1);
-  const ewStatus = countStatus(design.ewLeaf, 1);
-  const mgmtStatus = countStatus(design.mgmtLeaf, 1);
+  const infoProblems: string[] = [];
+  const infoStates = [
+    keep(textState(site.siteCode), infoProblems, 'Site code is required.'),
+    keep(textState(site.location), infoProblems, 'Site location is required.'),
+    keep(positiveState(site.powerBudgetMw), infoProblems, 'Power budget must be greater than 0 MW.'),
+    keep(
+      choiceState(site.coolingCapability, COOLING_CAPABILITIES),
+      infoProblems,
+      'Cooling capability must be liquid, liquid/air, or air.',
+    ),
+    keep(textState(site.sla), infoProblems, 'SLA is required.'),
+  ];
+
+  const gpuProblems: string[] = [];
+  const gpuStates = [
+    keep(
+      familyState,
+      gpuProblems,
+      familyState === 'invalid' ? GPU_FAMILY_ERROR : 'GPU family is required.',
+    ),
+    keep(railState, gpuProblems, 'GPU rail must follow the GPU family.'),
+    keep(
+      choiceState(site.oemOdm, OEM_ODM_OPTIONS),
+      gpuProblems,
+      'OEM/ODM must be Dell, SuperMicro, HPE, Lenovo, or ODM.',
+    ),
+    keep(minCountState(site.suCount, 1), gpuProblems, 'SU count must be at least 1.'),
+    keep(
+      baselineState,
+      gpuProblems,
+      'Choose a documented GPU family or record a foundation override. SU sizes are not invented.',
+    ),
+    familyState === 'valid'
+      ? keep(gpuCountState, gpuProblems, GPU_COUNT_COMMENT)
+      : gpuCountState,
+  ];
+  if (drift) {
+    gpuStates.push('invalid');
+    gpuProblems.push(drift);
+  }
+
+  const switchPlanes = [
+    ['North-South', site.northSouth],
+    ['East-West', site.eastWest],
+    ['Management', site.management],
+  ] as const;
+  const switchProblems: string[] = [];
+  const switchStates = switchPlanes.map(([label, plan]) => {
+    const state = leafState(plan);
+    return keep(
+      state,
+      switchProblems,
+      state === 'invalid'
+        ? `${label} leaf count does not match the standard (at least 1).`
+        : `${label} leaf count must be at least 1.`,
+    );
+  });
+  switchStates.push(
+    keep(
+      choiceState(site.eastWestFabric, EAST_WEST_FABRICS),
+      switchProblems,
+      'East-West fabric must be InfiniBand or RoCEv2.',
+    ),
+  );
+
+  const subnetProblems: string[] = [];
+  const subnetStates = SUBNET_VLAN_GROUPS.map((group) => {
+    const lines = site.subnetVlans?.[group.key];
+    const state = subnetGroupState(lines);
+    return keep(state, subnetProblems, subnetGroupProblem(group.label, lines));
+  });
+
+  const cpu = site.cpu;
+  const storage = site.storage;
+  const cpuStorageProblems: string[] = [];
+  const cpuStorageStates = [
+    keep(minCountState(cpu?.nodeCount, 1), cpuStorageProblems, 'CPU nodes are required.'),
+    keep(
+      minCountState(cpu?.rackCount, 1),
+      cpuStorageProblems,
+      'CPU racks are required when CPU nodes are set.',
+    ),
+    keep(textState(cpu?.vendor), cpuStorageProblems, 'CPU vendor is required.'),
+    keep(
+      textState(cpu?.currentStandardVersion),
+      cpuStorageProblems,
+      'CPU current standard version is required.',
+    ),
+    keep(minCountState(storage?.nodeCount, 1), cpuStorageProblems, 'Storage nodes are required.'),
+    keep(
+      minCountState(storage?.rackCount, 1),
+      cpuStorageProblems,
+      'Storage racks are required when storage nodes are set.',
+    ),
+    keep(
+      positiveState(storage?.capacityPb),
+      cpuStorageProblems,
+      'Total storage in PB is required when storage nodes are set.',
+    ),
+    keep(textState(storage?.vendor), cpuStorageProblems, 'Storage vendor is required.'),
+    keep(
+      textState(storage?.currentStandardVersion),
+      cpuStorageProblems,
+      'Storage current standard version is required.',
+    ),
+  ];
+
+  const edge = site.edgeNetwork;
+  const netris = site.netris;
+  const rackLines = site.racks;
+  const rackProblems: string[] = [];
+  const rackStates: FieldState[] = [];
+  for (const [key, label] of RACK_LINE_KEYS) {
+    const line = rackLines?.[key];
+    const quantity = line?.quantity;
+    const quantityState: FieldState =
+      quantity === 'N/A' ||
+      (typeof quantity === 'number' && Number.isFinite(quantity) && quantity >= 0)
+        ? 'valid'
+        : 'invalid';
+    rackStates.push(
+      keep(
+        quantityState,
+        rackProblems,
+        `${label} rack quantity must be a whole number, including 0, or N/A.`,
+      ),
+      keep(
+        choiceState(line?.standard, RACK_STANDARDS),
+        rackProblems,
+        `${label} rack type must be 19" rack or OCP v3 rack.`,
+      ),
+      keep(
+        choiceState(line?.cooling, COOLING_CAPABILITIES),
+        rackProblems,
+        `${label} rack cooling must be liquid, liquid/air, or air.`,
+      ),
+    );
+  }
+  rackStates.push(
+    keep(
+      choiceState(rackLines?.cooling, RACK_SECTION_COOLINGS),
+      rackProblems,
+      'Racks cooling must be liquid, hybrid, or air.',
+    ),
+  );
+
+  const coolingProblems: string[] = [];
+  const coolingStates = [
+    keep(
+      choiceState(mode, COOLING_MODES),
+      coolingProblems,
+      'Cooling mode must be liquid, air, hybrid, or RDHX.',
+    ),
+    keep(
+      coolantState,
+      coolingProblems,
+      'Coolant is required for liquid, hybrid, and RDHX.',
+    ),
+    keep(
+      cduState,
+      coolingProblems,
+      !cduValue
+        ? 'Select a CDU topology.'
+        : needsFluid(mode) && cduValue === 'none (air-only)'
+          ? 'CDU topology is required for liquid, hybrid, and RDHX.'
+          : 'CDU topology does not match the standard.',
+    ),
+    keep(textState(site.cduRedundancy), coolingProblems, 'CDU redundancy is required.'),
+    keep(temperatureState(site.coolantInletC), coolingProblems, 'Coolant inlet temperature is required.'),
+    keep(
+      temperatureState(site.coolantReturnMaxC),
+      coolingProblems,
+      'Coolant return maximum is required.',
+    ),
+    keep(textState(site.cduConnectorValveType), coolingProblems, 'CDU connector / valve type is required.'),
+    keep(textState(site.cduHoseLength), coolingProblems, 'CDU hose length is required.'),
+    keep(textState(site.cduHoseDiameter), coolingProblems, 'CDU hose diameter is required.'),
+    keep(
+      choiceState(site.cduConnection, ['top', 'bottom']),
+      coolingProblems,
+      'CDU connection must be top or bottom.',
+    ),
+    keep(textState(site.inRackCduVendors), coolingProblems, 'In-rack CDU vendors are required.'),
+    keep(textState(site.endOfRowCduVendors), coolingProblems, 'End-of-row CDU vendors are required.'),
+    keep(textState(site.rdhxVendor), coolingProblems, 'RDHX vendor is required.'),
+    keep(textState(site.rdhxConnectorType), coolingProblems, 'RDHX connector type is required.'),
+    keep(
+      choiceState(site.rdhxLiquidFeed, ['top', 'bottom']),
+      coolingProblems,
+      'RDHX liquid feed must be top or bottom.',
+    ),
+    keep(
+      choiceState(site.rdhxPowerFeed, ['top', 'bottom']),
+      coolingProblems,
+      'RDHX power feed must be top or bottom.',
+    ),
+    keep(textState(site.airInletTemperature), coolingProblems, 'Air inlet temperature is required.'),
+    keep(textState(site.airCfmRequirements), coolingProblems, 'Air CFM requirements are required.'),
+  ];
 
   const checks: DesignCheck[] = [
-    check(
-      'site',
-      'Site',
-      siteStatus,
-      siteStatus === 'pass'
-        ? `${siteCode.trim()} · ${location.trim()}`
-        : 'Site code and location are both required.',
+    sectionCheck(
+      'site-information',
+      'Site Information',
+      infoStates,
+      `${text(site.siteCode).trim()} · ${text(site.location).trim()} · ${site.powerBudgetMw} MW`,
+      infoProblems,
     ),
-    check(
-      'platform',
-      'Platform',
-      familyPresent && site.gpuRail ? 'pass' : 'incomplete',
-      familyPresent
-        ? `${gpuFamily.trim()} · ${site.gpuRail}`
-        : 'GPU family and rail are required.',
+    sectionCheck(
+      'site-project-name',
+      'Site Project Name',
+      nameStates,
+      text(site.name).trim(),
+      nameProblems,
     ),
-    check(
-      'capacity-power',
-      'Capacity — power',
-      powerStatus,
-      powerStatus === 'pass'
-        ? `${site.powerBudgetMw} MW (${design.powerKw} kW)`
-        : 'Power budget must be greater than 0 MW.',
+    sectionCheck(
+      'project-scope',
+      'Project Scope',
+      scopeStates,
+      `${text(site.projectType).trim()} · ${text(site.targetUse).trim()}`,
+      scopeProblems,
     ),
-    check(
-      'capacity-storage',
-      'Total storage (PB)',
-      storagePbStatus,
-      storageNodes <= 0
-        ? 'No storage nodes, so total storage is not required.'
-        : storagePbStatus === 'pass'
-          ? `${storagePb} PB`
-          : 'Total storage in PB is required when storage nodes are set.',
+    sectionCheck(
+      'project-documentation',
+      'Project documentation',
+      docStates,
+      'Rack Elevation, Rack Layout, and P2P Matrix URLs are set.',
+      docProblems,
     ),
-    check(
-      'sla',
-      'SLA',
-      sla.trim() ? 'pass' : 'incomplete',
-      sla.trim() ? sla.trim() : 'SLA is required.',
+    sectionCheck(
+      'gpu-family',
+      'GPU Family',
+      gpuStates,
+      `${gpuFamily.trim()} · ${text(site.gpuRail).trim()} · ${text(site.oemOdm).trim()} · ${design.gpuCount} GPUs`,
+      gpuProblems,
     ),
-    check(
-      'su-count',
-      'SU count',
-      suStatus,
-      suStatus === 'pass' ? `${site.suCount} SU` : 'SU count must be at least 1.',
+    sectionCheck(
+      'network-switches',
+      'Network switches',
+      switchStates,
+      `North-South ${design.nsLeaf} · East-West ${text(site.eastWestFabric).trim()} ${design.ewLeaf} · Management ${design.mgmtLeaf}`,
+      switchProblems,
     ),
-    check(
-      'su-baseline',
-      'Canonical SU baseline',
-      baselineStatus,
-      design.baseline
-        ? baselineText(design.baseline)
-        : override
-          ? 'Foundation override recorded. No SU size was invented.'
-          : 'Choose a documented GPU family or record a foundation override. SU sizes are not invented.',
+    sectionCheck(
+      'ip-subnet-vlan',
+      'IP Subnet and VLAN',
+      subnetStates,
+      'Front End, Services, Storage, Backend, and Management each have a subnet and VLAN.',
+      subnetProblems,
     ),
-    check('gpu-count', 'GPU count', gpuStatus, gpuDetail),
-    check(
-      'su-standards',
-      'Standards match the canonical SU table',
-      drift == null ? 'pass' : 'fail',
-      drift ?? 'SU baselines match the documented sizes.',
+    sectionCheck(
+      'cpu-storage',
+      'CPU & storage',
+      cpuStorageStates,
+      `CPU ${count(cpu?.nodeCount)} nodes · storage ${count(storage?.capacityPb)} PB`,
+      cpuStorageProblems,
     ),
-    check(
-      'coolant',
-      'Coolant',
-      !coolingNeedsFluid ? 'pass' : coolant.trim() ? 'pass' : 'incomplete',
-      !coolingNeedsFluid
-        ? 'Air cooling does not require a coolant.'
-        : coolant.trim()
-          ? coolant.trim()
-          : 'Coolant is required for liquid, hybrid, and RDHX.',
+    scopedSection(
+      'edge-network',
+      'Edge Network',
+      text(edge?.scope),
+      [
+        { state: textState(edge?.role), problem: 'Edge role is required.' },
+        { state: textState(edge?.technology), problem: 'Edge technology is required.' },
+        { state: textState(edge?.topology), problem: 'Edge topology is required.' },
+        {
+          state: minCountState(edge?.rackCount, 1),
+          problem: 'Edge rack count must be at least 1.',
+        },
+      ],
+      `${text(edge?.scope).trim()} · ${text(edge?.role).trim()}`,
     ),
-    check('cdu', 'CDU', cduStatus, cduDetail),
-    check(
-      'ns-leaf',
-      'North-South connectivity',
-      nsStatus,
-      nsStatus === 'pass'
-        ? `${design.nsLeaf} leaf switches`
-        : 'North-South leaf count must be at least 1.',
+    scopedSection(
+      'netris',
+      'Netris',
+      text(netris?.scope),
+      [
+        { state: textState(netris?.version), problem: 'Netris version is required.' },
+        {
+          state: choiceState(netris?.deployment, NETRIS_DEPLOYMENTS),
+          problem: 'Netris deployment must be HA cluster, appliance pair, cloud-hosted, or other.',
+        },
+        {
+          state: minCountState(netris?.controllerCount, 1),
+          problem: 'Netris controller count must be at least 1.',
+        },
+        { state: textState(netris?.placement), problem: 'Netris placement is required.' },
+      ],
+      `${text(netris?.scope).trim()} · ${text(netris?.version).trim()}`,
     ),
-    check(
-      'ew-leaf',
-      'East-West connectivity',
-      ewStatus,
-      ewStatus === 'pass'
-        ? `${design.ewLeaf} leaf switches`
-        : 'East-West leaf count must be at least 1.',
-    ),
-    check(
-      'mgmt-leaf',
-      'Management connectivity',
-      mgmtStatus,
-      mgmtStatus === 'pass'
-        ? `${design.mgmtLeaf} leaf switches`
-        : 'Management leaf count must be at least 1.',
-    ),
-    check(
-      'cpu-racks',
-      'CPU racks',
-      cpuRackStatus,
-      cpuNodes <= 0
-        ? 'No CPU nodes.'
-        : cpuRackStatus === 'pass'
-          ? `${cpuRacks} racks for ${cpuNodes} nodes`
-          : 'CPU racks are required when CPU nodes are set.',
-    ),
-    check(
-      'storage-racks',
-      'Storage racks',
-      storageRackStatus,
-      storageNodes <= 0
-        ? 'No storage nodes.'
-        : storageRackStatus === 'pass'
-          ? `${storageRacks} racks for ${storageNodes} nodes`
-          : 'Storage racks are required when storage nodes are set.',
-    ),
-    check(
-      'catalog',
-      'Equipment catalog',
-      parts.length > 0 ? 'pass' : 'incomplete',
-      parts.length > 0
-        ? `${parts.length} part numbers`
-        : 'The equipment catalog needs at least one part number.',
+    sectionCheck('racks', 'Racks', rackStates, `Racks cooling ${text(rackLines?.cooling).trim()}`, rackProblems),
+    sectionCheck(
+      'cooling',
+      'Cooling - Site Implementation',
+      coolingStates,
+      [mode, text(site.coolant).trim(), cduValue].filter(Boolean).join(' · '),
+      coolingProblems,
     ),
   ];
 
   const failures: ValidationFailure[] = checks
-    .filter((c) => !c.passed)
-    .map((c) => ({ id: c.id, rule: c.rule, detail: c.detail }));
+    .filter((item) => !item.passed)
+    .map((item) => ({ id: item.id, rule: item.rule, detail: item.detail }));
 
   return { checks, failures, design };
 }
