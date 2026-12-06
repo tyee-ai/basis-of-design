@@ -28,7 +28,7 @@ import type {
   SiteBod,
   SiteValidation,
 } from '../types/models';
-import { EDGE_SCOPES, NETRIS_DEPLOYMENTS, RACK_ROLES } from '../types/models';
+import { EDGE_SCOPES, NETRIS_DEPLOYMENTS, PROJECT_TYPES, RACK_ROLES } from '../types/models';
 import * as api from './siteBodApi';
 
 const STORAGE_KEY = 'bod-app-store-v1';
@@ -234,6 +234,8 @@ function migrateSiteBods(siteBods: SiteBod[]): SiteBod[] {
       ...rest,
       ...platform,
       name: textField(s.name),
+      projectType: choiceField(s.projectType, PROJECT_TYPES),
+      projectDetail: textField(s.projectDetail),
       templateId: textField(s.templateId),
       siteCode: textField(s.siteCode),
       location: textField(s.location),

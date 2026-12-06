@@ -30,6 +30,7 @@ import { downloadJson } from '../lib/siteBodImport';
 import {
   EDGE_SCOPES,
   NETRIS_DEPLOYMENTS,
+  PROJECT_TYPES,
   REVISION_LABEL,
   SUBNET_VLAN_GROUPS,
   type CduTopology,
@@ -37,6 +38,7 @@ import {
   type CoolingMode,
   type EdgeScope,
   type NetrisDeployment,
+  type ProjectType,
   type RackCooling,
   type RackQuantity,
   type RackStandard,
@@ -120,6 +122,8 @@ function siteFields(
   return {
     templateId: site.templateId,
     name: site.name,
+    projectType: site.projectType,
+    projectDetail: site.projectDetail,
     siteCode: site.siteCode,
     location: site.location,
     powerBudgetMw: site.powerBudgetMw,
@@ -512,6 +516,36 @@ function SiteBodEditor() {
                 required
               />
             </div>
+          </div>
+        </FormPanel>
+
+        <FormPanel id="panel-project-scope" title="Project Scope">
+          <div className="grid-3">
+            <div className="field">
+              <label htmlFor="projectType">Type of project</label>
+              <select
+                id="projectType"
+                value={form.projectType}
+                onChange={(e) => set('projectType', e.target.value as ProjectType)}
+                required
+              >
+                {form.projectType === '' && <option value="">Select</option>}
+                {PROJECT_TYPES.map((option) => (
+                  <option key={option} value={option}>
+                    {option}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <section className="field span-3">
+              <label htmlFor="projectDetail">Project detail</label>
+              <textarea
+                id="projectDetail"
+                value={form.projectDetail}
+                onChange={(e) => set('projectDetail', e.target.value)}
+                required
+              />
+            </section>
           </div>
         </FormPanel>
 

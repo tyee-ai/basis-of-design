@@ -236,6 +236,8 @@ export function blankSiteBod(templateId: string): Omit<SiteBod, 'id' | 'createdA
   return {
     templateId,
     name: '',
+    projectType: '',
+    projectDetail: '',
     siteCode: '',
     location: '',
     powerBudgetMw: 0,
