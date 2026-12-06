@@ -1,6 +1,7 @@
 import { emptyRackPlan, HGX_SITE_RAIL } from '../lib/gpuPlatform';
 import { emptySubnetVlanPlan } from '../lib/subnetVlans';
 import { defaultCatalog } from './catalog';
+import { emptySiteCoolingFields } from './cooling';
 import type {
   AppStore,
   BodTemplate,
@@ -271,6 +272,7 @@ export function blankSiteBod(templateId: string): Omit<SiteBod, 'id' | 'createdA
     coolingMode: 'liquid',
     coolant: 'PG25',
     cduTopology: '',
+    ...emptySiteCoolingFields(),
     status: 'draft',
     approvedBy: '',
     approvedAt: '',

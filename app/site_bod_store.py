@@ -815,6 +815,55 @@ def _migrate_subnet_vlans(out: dict) -> None:
     out.pop("vlan", None)
 
 
+def _optional_temperature(value: object) -> int | float | None:
+    """A coolant temperature, or None when an older record has none. Zero is kept."""
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, (int, float)):
+        number = float(value)
+    elif isinstance(value, str) and value.strip():
+        try:
+            number = float(value.strip())
+        except ValueError:
+            return None
+    else:
+        return None
+    if number.is_integer():
+        return int(number)
+    return number
+
+
+def _feed_side(value: object) -> str:
+    if not isinstance(value, str):
+        return ""
+    side = value.strip().lower()
+    if side in ("top", "bottom"):
+        return side
+    return ""
+
+
+def _ensure_cooling_site(out: dict) -> None:
+    """Cooling - Site Implementation fields. Missing keys stay empty, not defaulted."""
+    for key in (
+        "cduRedundancy",
+        "cduConnectorValveType",
+        "cduHoseLength",
+        "cduHoseDiameter",
+        "inRackCduVendors",
+        "endOfRowCduVendors",
+        "rdhxVendor",
+        "rdhxConnectorType",
+        "airInletTemperature",
+        "airCfmRequirements",
+    ):
+        if not isinstance(out.get(key), str):
+            out[key] = ""
+    for key in ("cduConnection", "rdhxLiquidFeed", "rdhxPowerFeed"):
+        out[key] = _feed_side(out.get(key))
+    out["coolantInletC"] = _optional_temperature(out.get("coolantInletC"))
+    out["coolantReturnMaxC"] = _optional_temperature(out.get("coolantReturnMaxC"))
+
+
 def _ensure_shape(out: dict) -> None:
     """Fill strings and nested plans so an older partial record still opens."""
     for key in (
@@ -889,6 +938,7 @@ def _ensure_shape(out: dict) -> None:
         out["coolingMode"] = "liquid"
     if out.get("cduTopology") not in ("in-rack", "end-of-row", "perimeter", "none (air-only)"):
         out["cduTopology"] = ""
+    _ensure_cooling_site(out)
     _migrate_subnet_vlans(out)
 
 

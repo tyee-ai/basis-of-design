@@ -701,6 +701,107 @@ class StoreTests(unittest.TestCase):
         )
         self.assertEqual(kept["siteBod"]["cduTopology"], "end-of-row")
 
+    def test_older_site_opens_with_cooling_fields_empty(self) -> None:
+        saved = self.store.upsert(
+            "bod-old-cool",
+            {
+                "name": "Older hall",
+                "siteCode": "YVR1",
+                "location": "Vancouver, Canada",
+                "coolant": "PG25",
+                "coolingMode": "liquid",
+                "cduTopology": "end-of-row",
+                "sla": "99.9% availability",
+                "notes": "keep this brief",
+                "powerBudgetMw": 12,
+            },
+            artifact=None,
+            rack=None,
+        )
+        site = saved["siteBod"]
+        self.assertEqual(site["name"], "Older hall")
+        self.assertEqual(site["siteCode"], "YVR1")
+        self.assertEqual(site["location"], "Vancouver, Canada")
+        self.assertEqual(site["coolant"], "PG25")
+        self.assertEqual(site["coolingMode"], "liquid")
+        self.assertEqual(site["cduTopology"], "end-of-row")
+        self.assertEqual(site["sla"], "99.9% availability")
+        self.assertEqual(site["notes"], "keep this brief")
+        self.assertEqual(site["powerBudgetMw"], 12)
+        self.assertEqual(site["cduRedundancy"], "")
+        self.assertIsNone(site["coolantInletC"])
+        self.assertIsNone(site["coolantReturnMaxC"])
+        self.assertEqual(site["cduConnectorValveType"], "")
+        self.assertEqual(site["cduHoseLength"], "")
+        self.assertEqual(site["cduHoseDiameter"], "")
+        self.assertEqual(site["cduConnection"], "")
+        self.assertEqual(site["inRackCduVendors"], "")
+        self.assertEqual(site["endOfRowCduVendors"], "")
+        self.assertEqual(site["rdhxVendor"], "")
+        self.assertEqual(site["rdhxConnectorType"], "")
+        self.assertEqual(site["rdhxLiquidFeed"], "")
+        self.assertEqual(site["rdhxPowerFeed"], "")
+        self.assertEqual(site["airInletTemperature"], "")
+        self.assertEqual(site["airCfmRequirements"], "")
+        on_disk = json.loads(
+            (Path(self.tmp.name) / "site-bods" / "bod-old-cool" / "record.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        self.assertEqual(on_disk["coolant"], "PG25")
+        self.assertIsNone(on_disk["coolantInletC"])
+        self.assertEqual(on_disk["inRackCduVendors"], "")
+        self.assertEqual(on_disk["airCfmRequirements"], "")
+
+    def test_cooling_site_fields_round_trip(self) -> None:
+        payload = {
+            "name": "Cool hall",
+            "siteCode": "COOL1",
+            "coolingMode": "hybrid",
+            "coolant": "PG25",
+            "cduTopology": "in-rack",
+            "cduRedundancy": "N+1",
+            "coolantInletC": 25,
+            "coolantReturnMaxC": 45,
+            "cduConnectorValveType": "UQD",
+            "cduHoseLength": "2 m",
+            "cduHoseDiameter": "1 in",
+            "cduConnection": "top",
+            "inRackCduVendors": "Dell, Super Micro",
+            "endOfRowCduVendors": "Vertiv",
+            "rdhxVendor": "Motivair",
+            "rdhxConnectorType": "FD83",
+            "rdhxLiquidFeed": "bottom",
+            "rdhxPowerFeed": "top",
+            "airInletTemperature": "18-27",
+            "airCfmRequirements": "12000 CFM",
+        }
+        saved = self.store.upsert("bod-cool", payload, artifact=None, rack=None)
+        site = saved["siteBod"]
+        for key, value in payload.items():
+            self.assertEqual(site[key], value, key)
+        self.assertEqual(site["coolantInletC"], 25)
+        self.assertEqual(site["coolantReturnMaxC"], 45)
+        edited = dict(payload)
+        edited["inRackCduVendors"] = "Acme"
+        edited["endOfRowCduVendors"] = "Other CDU"
+        edited["rdhxVendor"] = "Other RDHX"
+        edited["coolantInletC"] = 0
+        edited["cduConnection"] = "BOTTOM"
+        kept = self.store.upsert("bod-cool", edited, artifact=None, rack=None)
+        self.assertEqual(kept["siteBod"]["inRackCduVendors"], "Acme")
+        self.assertEqual(kept["siteBod"]["endOfRowCduVendors"], "Other CDU")
+        self.assertEqual(kept["siteBod"]["rdhxVendor"], "Other RDHX")
+        self.assertEqual(kept["siteBod"]["coolantInletC"], 0)
+        self.assertEqual(kept["siteBod"]["cduConnection"], "bottom")
+        self.assertEqual(kept["siteBod"]["airCfmRequirements"], "12000 CFM")
+        self.assertEqual(kept["siteBod"]["coolant"], "PG25")
+        again = self.store.snapshot()
+        found = next(row for row in again["siteBods"] if row["id"] == "bod-cool")
+        self.assertEqual(found["cduHoseLength"], "2 m")
+        self.assertEqual(found["rdhxLiquidFeed"], "bottom")
+        self.assertEqual(found["airInletTemperature"], "18-27")
+
     def test_gpu_count_requires_known_family(self) -> None:
         base = {
             "siteCode": "YVR",
