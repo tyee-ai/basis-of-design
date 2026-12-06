@@ -26,7 +26,7 @@ import {
   hasSiteArtifact,
   isDocxFileName,
 } from '../lib/artifactBinary';
-import { evaluateSite } from '../lib/engineering';
+import { CHECK_STATUS_LABEL, evaluateSite } from '../lib/engineering';
 import { cloneSubnetVlanPlan, emptySubnetLine } from '../lib/subnetVlans';
 import { formatWhen } from '../lib/revision';
 import { downloadSiteArtifact } from '../storage/siteBodApi';
@@ -1598,13 +1598,21 @@ function SiteBodEditor() {
           <h2>Engineering checks</h2>
           <p className="panel-meta">
             Design rules are the project standards, the canonical SU baselines,
-            and the equipment catalog. Calculations use the numbers already on
-            this site. A failure blocks approval.
+            and the equipment catalog. Each item is pass when the value matches,
+            fail when a value is present and does not match, or failed - incomplete
+            when nothing is entered. Approval stays closed until every item is pass.
           </p>
           <ul className="checks">
             {evaluation.checks.map((item) => (
-              <li key={item.id} className={item.passed ? 'ok' : 'bad'}>
-                <span className="check-mark">{item.passed ? 'Pass' : 'Fail'}</span>
+              <li
+                key={item.id}
+                className={
+                  item.status === 'pass' ? 'ok' : item.status === 'fail' ? 'bad' : 'incomplete'
+                }
+                data-check={item.id}
+                data-status={item.status}
+              >
+                <span className="check-mark">{CHECK_STATUS_LABEL[item.status]}</span>
                 <span>
                   <strong>{item.rule}</strong>
                   <span className="check-detail">{item.detail}</span>
@@ -1618,7 +1626,7 @@ function SiteBodEditor() {
           <p className="panel-meta">
             Revision is draft, issued, or approved. Approval records who
             approved it and when. Approval stays closed while any check above
-            fails.
+            is not pass.
           </p>
           <p>
             <span className={`badge revision-${form.status}`}>
@@ -1636,7 +1644,8 @@ function SiteBodEditor() {
           </p>
           {failureCount > 0 && (
             <p className="check-detail">
-              {failureCount} {failureCount === 1 ? 'check fails' : 'checks fail'}.
+              {failureCount}{' '}
+              {failureCount === 1 ? 'check is not passing' : 'checks are not passing'}.
               Issue is allowed. Approval waits until every check passes.
             </p>
           )}

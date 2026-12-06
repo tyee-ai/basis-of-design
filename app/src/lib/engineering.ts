@@ -27,9 +27,21 @@ function gpuFamilyMatches(family: string): boolean {
   );
 }
 
+/** Derived from the site fields. Not stored on the record. */
+export type CheckStatus = 'pass' | 'fail' | 'incomplete';
+
+/** Labels shown on the site BoD form. Keep the hyphen and spacing. */
+export const CHECK_STATUS_LABEL: Record<CheckStatus, string> = {
+  pass: 'pass',
+  fail: 'fail',
+  incomplete: 'failed - incomplete',
+};
+
 export interface DesignCheck {
   id: string;
   rule: string;
+  status: CheckStatus;
+  /** True only for pass. Fail and failed - incomplete both block approval. */
   passed: boolean;
   detail: string;
 }
@@ -227,10 +239,27 @@ function standardsDrift(standards: ProjectStandards): string | null {
 function check(
   id: string,
   rule: string,
-  passed: boolean,
+  status: CheckStatus,
   detail: string,
 ): DesignCheck {
-  return { id, rule, passed, detail };
+  return { id, rule, status, passed: status === 'pass', detail };
+}
+
+/**
+ * 0 is the unset number on this form (a cleared input is stored as 0).
+ * A negative value, or a positive value under the minimum, does not match.
+ */
+function countStatus(value: number, minimum: number): CheckStatus {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value === 0) return 'incomplete';
+  if (value < minimum) return 'fail';
+  return 'pass';
+}
+
+/** Greater than zero. 0 is unset; a negative budget does not match. */
+function positiveStatus(value: number): CheckStatus {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value === 0) return 'incomplete';
+  if (value < 0) return 'fail';
+  return 'pass';
 }
 
 /**
@@ -262,147 +291,192 @@ export function evaluateSite(
     item.partNumber.trim(),
   );
 
+  const siteCodePresent = Boolean(siteCode.trim());
+  const locationPresent = Boolean(location.trim());
+  const siteStatus: CheckStatus =
+    siteCodePresent && locationPresent
+      ? 'pass'
+      : siteCodePresent || locationPresent
+        ? 'fail'
+        : 'incomplete';
+  const familyPresent = Boolean(gpuFamily.trim());
+  const familyOk = gpuFamilyMatches(gpuFamily);
+  const gpuKnown = design.gpuCount != null && design.gpuCount > 0;
+  const gpuStatus: CheckStatus = !familyPresent
+    ? 'incomplete'
+    : !familyOk || (design.gpuCount != null && design.gpuCount <= 0)
+      ? 'fail'
+      : gpuKnown
+        ? 'pass'
+        : 'incomplete';
+  const gpuDetail = !familyOk
+    ? GPU_FAMILY_ERROR
+    : gpuKnown
+      ? `${design.gpuCount} GPUs. ${GPU_COUNT_COMMENT}`
+      : GPU_COUNT_COMMENT;
+  const override = (site.suBaselineOverride ?? '').trim();
+  const baselineStatus: CheckStatus = design.baseline
+    ? 'pass'
+    : override
+      ? 'pass'
+      : familyPresent
+        ? 'fail'
+        : 'incomplete';
+  const cduValue = text(site.cduTopology).trim();
+  const cduNone = site.cduTopology === 'none (air-only)';
+  const cduStatus: CheckStatus = !cduValue
+    ? 'incomplete'
+    : coolingNeedsFluid && cduNone
+      ? 'fail'
+      : 'pass';
+  const cduDetail = !cduValue
+    ? 'Select a CDU topology.'
+    : !coolingNeedsFluid && cduNone
+      ? 'Air cooling does not require a CDU.'
+      : coolingNeedsFluid && cduNone
+        ? 'CDU topology is required for liquid, hybrid, and RDHX.'
+        : cduValue;
+  const powerStatus = positiveStatus(site.powerBudgetMw);
+  const suStatus = countStatus(site.suCount, 1);
+  const storagePbStatus: CheckStatus =
+    storageNodes <= 0 ? 'pass' : storagePb > 0 ? 'pass' : storagePb < 0 ? 'fail' : 'incomplete';
+  const cpuRackStatus: CheckStatus =
+    cpuNodes <= 0 ? 'pass' : cpuRacks >= 1 ? 'pass' : cpuRacks < 0 ? 'fail' : 'incomplete';
+  const storageRackStatus: CheckStatus =
+    storageNodes <= 0
+      ? 'pass'
+      : storageRacks >= 1
+        ? 'pass'
+        : storageRacks < 0
+          ? 'fail'
+          : 'incomplete';
+  const nsStatus = countStatus(design.nsLeaf, 1);
+  const ewStatus = countStatus(design.ewLeaf, 1);
+  const mgmtStatus = countStatus(design.mgmtLeaf, 1);
+
   const checks: DesignCheck[] = [
     check(
       'site',
       'Site',
-      Boolean(siteCode.trim() && location.trim()),
-      siteCode.trim() && location.trim()
+      siteStatus,
+      siteStatus === 'pass'
         ? `${siteCode.trim()} · ${location.trim()}`
         : 'Site code and location are both required.',
     ),
     check(
       'platform',
       'Platform',
-      Boolean(gpuFamily.trim() && site.gpuRail),
-      gpuFamily.trim()
+      familyPresent && site.gpuRail ? 'pass' : 'incomplete',
+      familyPresent
         ? `${gpuFamily.trim()} · ${site.gpuRail}`
         : 'GPU family and rail are required.',
     ),
     check(
       'capacity-power',
       'Capacity — power',
-      site.powerBudgetMw > 0,
-      site.powerBudgetMw > 0
+      powerStatus,
+      powerStatus === 'pass'
         ? `${site.powerBudgetMw} MW (${design.powerKw} kW)`
         : 'Power budget must be greater than 0 MW.',
     ),
     check(
       'capacity-storage',
       'Total storage (PB)',
-      storageNodes <= 0 || storagePb > 0,
+      storagePbStatus,
       storageNodes <= 0
         ? 'No storage nodes, so total storage is not required.'
-        : storagePb > 0
+        : storagePbStatus === 'pass'
           ? `${storagePb} PB`
           : 'Total storage in PB is required when storage nodes are set.',
     ),
     check(
       'sla',
       'SLA',
-      Boolean(sla.trim()),
+      sla.trim() ? 'pass' : 'incomplete',
       sla.trim() ? sla.trim() : 'SLA is required.',
     ),
     check(
       'su-count',
       'SU count',
-      site.suCount >= 1,
-      site.suCount >= 1 ? `${site.suCount} SU` : 'SU count must be at least 1.',
+      suStatus,
+      suStatus === 'pass' ? `${site.suCount} SU` : 'SU count must be at least 1.',
     ),
     check(
       'su-baseline',
       'Canonical SU baseline',
-      Boolean(design.baseline) || Boolean((site.suBaselineOverride ?? '').trim()),
+      baselineStatus,
       design.baseline
         ? baselineText(design.baseline)
-        : (site.suBaselineOverride ?? '').trim()
+        : override
           ? 'Foundation override recorded. No SU size was invented.'
           : 'Choose a documented GPU family or record a foundation override. SU sizes are not invented.',
     ),
-    check(
-      'gpu-count',
-      'GPU count',
-      gpuFamilyMatches(site.gpuFamily) && design.gpuCount != null && design.gpuCount > 0,
-      !gpuFamilyMatches(site.gpuFamily)
-        ? GPU_FAMILY_ERROR
-        : design.gpuCount != null && design.gpuCount > 0
-          ? `${design.gpuCount} GPUs. ${GPU_COUNT_COMMENT}`
-          : GPU_COUNT_COMMENT,
-    ),
+    check('gpu-count', 'GPU count', gpuStatus, gpuDetail),
     check(
       'su-standards',
       'Standards match the canonical SU table',
-      drift == null,
+      drift == null ? 'pass' : 'fail',
       drift ?? 'SU baselines match the documented sizes.',
     ),
     check(
       'coolant',
       'Coolant',
-      !coolingNeedsFluid || Boolean(coolant.trim()),
+      !coolingNeedsFluid ? 'pass' : coolant.trim() ? 'pass' : 'incomplete',
       !coolingNeedsFluid
         ? 'Air cooling does not require a coolant.'
         : coolant.trim()
           ? coolant.trim()
           : 'Coolant is required for liquid, hybrid, and RDHX.',
     ),
-    check(
-      'cdu',
-      'CDU',
-      !coolingNeedsFluid || site.cduTopology !== 'none (air-only)',
-      !coolingNeedsFluid
-        ? 'Air cooling does not require a CDU.'
-        : site.cduTopology !== 'none (air-only)'
-          ? site.cduTopology
-          : 'CDU topology is required for liquid, hybrid, and RDHX.',
-    ),
+    check('cdu', 'CDU', cduStatus, cduDetail),
     check(
       'ns-leaf',
       'North-South connectivity',
-      design.nsLeaf >= 1,
-      design.nsLeaf >= 1
+      nsStatus,
+      nsStatus === 'pass'
         ? `${design.nsLeaf} leaf switches`
         : 'North-South leaf count must be at least 1.',
     ),
     check(
       'ew-leaf',
       'East-West connectivity',
-      design.ewLeaf >= 1,
-      design.ewLeaf >= 1
+      ewStatus,
+      ewStatus === 'pass'
         ? `${design.ewLeaf} leaf switches`
         : 'East-West leaf count must be at least 1.',
     ),
     check(
       'mgmt-leaf',
       'Management connectivity',
-      design.mgmtLeaf >= 1,
-      design.mgmtLeaf >= 1
+      mgmtStatus,
+      mgmtStatus === 'pass'
         ? `${design.mgmtLeaf} leaf switches`
         : 'Management leaf count must be at least 1.',
     ),
     check(
       'cpu-racks',
       'CPU racks',
-      cpuNodes <= 0 || cpuRacks >= 1,
+      cpuRackStatus,
       cpuNodes <= 0
         ? 'No CPU nodes.'
-        : cpuRacks >= 1
+        : cpuRackStatus === 'pass'
           ? `${cpuRacks} racks for ${cpuNodes} nodes`
           : 'CPU racks are required when CPU nodes are set.',
     ),
     check(
       'storage-racks',
       'Storage racks',
-      storageNodes <= 0 || storageRacks >= 1,
+      storageRackStatus,
       storageNodes <= 0
         ? 'No storage nodes.'
-        : storageRacks >= 1
+        : storageRackStatus === 'pass'
           ? `${storageRacks} racks for ${storageNodes} nodes`
           : 'Storage racks are required when storage nodes are set.',
     ),
     check(
       'catalog',
       'Equipment catalog',
-      parts.length > 0,
+      parts.length > 0 ? 'pass' : 'incomplete',
       parts.length > 0
         ? `${parts.length} part numbers`
         : 'The equipment catalog needs at least one part number.',

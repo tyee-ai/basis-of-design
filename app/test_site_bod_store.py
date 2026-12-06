@@ -946,6 +946,47 @@ class StoreTests(unittest.TestCase):
             "Enter Node counts for HGX or NVL72.",
         )
 
+    def test_empty_cdu_blocks_approval_until_filled(self) -> None:
+        with self.assertRaises(SiteBodError) as ctx:
+            self.store.upsert(
+                "bod-cdu-blank",
+                self._approved(cduTopology=""),
+                artifact=None,
+                rack=None,
+            )
+        self.assertEqual(str(ctx.exception), "approval_blocked_by_validation")
+        self.assertFalse((Path(self.tmp.name) / "site-bods" / "bod-cdu-blank").exists())
+
+        air_empty = self._approved(status="draft", coolingMode="air", cduTopology="", coolant="")
+        air_ids = {row["id"] for row in canonical_failures(air_empty)}
+        self.assertIn("cdu", air_ids)
+        self.assertNotIn("coolant", air_ids)
+
+        air_none = self._approved(
+            status="draft",
+            coolingMode="air",
+            cduTopology="none (air-only)",
+            coolant="",
+        )
+        self.assertNotIn("cdu", {row["id"] for row in canonical_failures(air_none)})
+
+        liquid_none = self._approved(
+            status="draft",
+            coolingMode="liquid",
+            cduTopology="none (air-only)",
+        )
+        none_details = {row["id"]: row["detail"] for row in canonical_failures(liquid_none)}
+        self.assertIn("liquid", none_details["cdu"])
+
+        saved = self.store.upsert(
+            "bod-cdu-ok",
+            self._approved(cduTopology="end-of-row"),
+            artifact=None,
+            rack=None,
+        )
+        self.assertEqual(saved["siteBod"]["cduTopology"], "end-of-row")
+        self.assertEqual(saved["siteBod"]["status"], "approved")
+
 
 class ApiTests(unittest.TestCase):
     def setUp(self) -> None:
