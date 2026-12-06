@@ -770,6 +770,8 @@ def _ensure_block(out: dict, key: str) -> None:
 
 
 _SUBNET_VLAN_GROUPS = ("frontEnd", "services", "storage", "backend", "management")
+_EDGE_SCOPES = ("In scope", "Not in scope", "Draft")
+_NETRIS_DEPLOYMENTS = ("HA cluster", "appliance pair", "cloud-hosted", "other")
 
 
 def _blank_subnet_line() -> dict:
@@ -862,6 +864,24 @@ def _ensure_shape(out: dict) -> None:
             else ""
         ),
         "notes": storage.get("notes") if isinstance(storage.get("notes"), str) else "",
+    }
+    edge = out.get("edgeNetwork") if isinstance(out.get("edgeNetwork"), dict) else {}
+    out["edgeNetwork"] = {
+        "scope": edge.get("scope") if edge.get("scope") in _EDGE_SCOPES else "",
+        "role": edge.get("role") if isinstance(edge.get("role"), str) else "",
+        "technology": edge.get("technology") if isinstance(edge.get("technology"), str) else "",
+        "topology": edge.get("topology") if isinstance(edge.get("topology"), str) else "",
+        "rackCount": _as_int(edge.get("rackCount")),
+        "notes": edge.get("notes") if isinstance(edge.get("notes"), str) else "",
+    }
+    netris = out.get("netris") if isinstance(out.get("netris"), dict) else {}
+    out["netris"] = {
+        "scope": netris.get("scope") if netris.get("scope") in _EDGE_SCOPES else "",
+        "version": netris.get("version") if isinstance(netris.get("version"), str) else "",
+        "deployment": netris.get("deployment") if netris.get("deployment") in _NETRIS_DEPLOYMENTS else "",
+        "controllerCount": _as_int(netris.get("controllerCount")),
+        "placement": netris.get("placement") if isinstance(netris.get("placement"), str) else "",
+        "notes": netris.get("notes") if isinstance(netris.get("notes"), str) else "",
     }
     capability = out.get("coolingCapability")
     out["coolingCapability"] = capability if capability in _COOLING_CAPABILITIES else ""

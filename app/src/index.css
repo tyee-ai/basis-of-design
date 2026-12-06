@@ -506,6 +506,32 @@ p {
   color: var(--ink-muted);
 }
 
+.rack-head {
+  margin-bottom: 0.35rem;
+}
+
+.rack-head > span {
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.rack-control {
+  min-width: 0;
+}
+
+.rack-control input,
+.rack-control select {
+  width: 100%;
+  min-width: 0;
+}
+
+.rack-caption {
+  display: none;
+}
+
 .panel-meta {
   font-size: 0.8rem;
   color: var(--ink-muted);
@@ -1163,6 +1189,20 @@ table.data td.row-label {
   .rack-line,
   .subnet-line {
     grid-template-columns: 1fr;
+  }
+
+  .rack-head {
+    display: none;
+  }
+
+  .rack-caption {
+    display: block;
+    margin-bottom: 0.3rem;
+    font-size: 0.78rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--ink-muted);
   }
 
   .main {

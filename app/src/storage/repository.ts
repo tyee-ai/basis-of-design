@@ -1,6 +1,8 @@
 import { defaultCatalog, isQuantitySource } from '../data/catalog';
 import {
+  blankEdgeNetwork,
   blankNetworkSwitchPlan,
+  blankNetris,
   CANONICAL_MODULES,
   createSeedStore,
   defaultStandards,
@@ -14,7 +16,11 @@ import type {
   AppStore,
   BodTemplate,
   CatalogItem,
+  EdgeNetworkPlan,
+  EdgeScope,
   FeedSide,
+  NetrisDeployment,
+  NetrisPlan,
   NetworkSwitchPlan,
   ProjectStandards,
   RackPowerStandard,
@@ -22,7 +28,7 @@ import type {
   SiteBod,
   SiteValidation,
 } from '../types/models';
-import { RACK_ROLES } from '../types/models';
+import { EDGE_SCOPES, NETRIS_DEPLOYMENTS, RACK_ROLES } from '../types/models';
 import * as api from './siteBodApi';
 
 const STORAGE_KEY = 'bod-app-store-v1';
@@ -49,6 +55,44 @@ function migrateSwitchPlan(raw: unknown): NetworkSwitchPlan {
 
 function textField(value: unknown): string {
   return typeof value === 'string' ? value : '';
+}
+
+function countField(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) ? value : 0;
+}
+
+function choiceField<T extends string>(value: unknown, allowed: readonly T[]): T | '' {
+  return typeof value === 'string' && (allowed as readonly string[]).includes(value)
+    ? (value as T)
+    : '';
+}
+
+function migrateEdgeNetwork(raw: unknown): EdgeNetworkPlan {
+  const blank = blankEdgeNetwork();
+  if (!raw || typeof raw !== 'object') return blank;
+  const row = raw as Partial<EdgeNetworkPlan>;
+  return {
+    scope: choiceField<EdgeScope>(row.scope, EDGE_SCOPES),
+    role: textField(row.role),
+    technology: textField(row.technology),
+    topology: textField(row.topology),
+    rackCount: countField(row.rackCount),
+    notes: textField(row.notes),
+  };
+}
+
+function migrateNetris(raw: unknown): NetrisPlan {
+  const blank = blankNetris();
+  if (!raw || typeof raw !== 'object') return blank;
+  const row = raw as Partial<NetrisPlan>;
+  return {
+    scope: choiceField<EdgeScope>(row.scope, EDGE_SCOPES),
+    version: textField(row.version),
+    deployment: choiceField<NetrisDeployment>(row.deployment, NETRIS_DEPLOYMENTS),
+    controllerCount: countField(row.controllerCount),
+    placement: textField(row.placement),
+    notes: textField(row.notes),
+  };
 }
 
 /** Top / bottom, or blank when an older store has no side yet. */
@@ -244,6 +288,8 @@ function migrateSiteBods(siteBods: SiteBod[]): SiteBod[] {
         currentStandardVersion: textField(s.storage?.currentStandardVersion),
         notes: textField(s.storage?.notes),
       },
+      edgeNetwork: migrateEdgeNetwork(s.edgeNetwork),
+      netris: migrateNetris(s.netris),
       northSouth: migrateSwitchPlan(s.northSouth),
       eastWest: migrateSwitchPlan(s.eastWest),
       management: migrateSwitchPlan(s.management),
