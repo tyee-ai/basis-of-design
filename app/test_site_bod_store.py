@@ -309,6 +309,75 @@ class StoreTests(unittest.TestCase):
         self.assertNotIn("projectType", raw)
         self.assertNotIn("projectDetail", raw)
 
+    def test_project_documentation_urls_persist_and_older_records_stay_empty(self) -> None:
+        saved = self.store.upsert(
+            "bod-docs",
+            {
+                "name": "Docs",
+                "rackElevation": "https://files.example.com/rack-elevation",
+                "rackLayout": " http://files.example.com/rack-layout.pdf ",
+                "p2pMatrix": "https://files.example.com/p2p",
+            },
+            artifact=None,
+            rack=None,
+        )
+        site = saved["siteBod"]
+        self.assertEqual(site["rackElevation"], "https://files.example.com/rack-elevation")
+        self.assertEqual(site["rackLayout"], "http://files.example.com/rack-layout.pdf")
+        self.assertEqual(site["p2pMatrix"], "https://files.example.com/p2p")
+        record_path = Path(self.tmp.name) / "site-bods" / "bod-docs" / "record.json"
+        on_disk = json.loads(record_path.read_text(encoding="utf-8"))
+        self.assertEqual(on_disk["rackElevation"], "https://files.example.com/rack-elevation")
+        self.assertEqual(on_disk["rackLayout"], "http://files.example.com/rack-layout.pdf")
+        self.assertEqual(on_disk["p2pMatrix"], "https://files.example.com/p2p")
+        again = SiteBodStore(self.tmp.name).snapshot()
+        found = next(row for row in again["siteBods"] if row["id"] == "bod-docs")
+        self.assertEqual(found["rackElevation"], "https://files.example.com/rack-elevation")
+        self.assertEqual(found["rackLayout"], "http://files.example.com/rack-layout.pdf")
+        self.assertEqual(found["p2pMatrix"], "https://files.example.com/p2p")
+
+        empty = self.store.upsert(
+            "bod-docs-empty",
+            {"name": "Empty docs"},
+            artifact=None,
+            rack=None,
+        )
+        self.assertEqual(empty["siteBod"]["rackElevation"], "")
+        self.assertEqual(empty["siteBod"]["rackLayout"], "")
+        self.assertEqual(empty["siteBod"]["p2pMatrix"], "")
+
+        for bad in ("not a url", "ftp://files.example.com/layout", "example.com/rack"):
+            with self.assertRaises(SiteBodError) as ctx:
+                self.store.upsert(
+                    "bod-docs-bad",
+                    {"name": "Bad url", "rackElevation": bad},
+                    artifact=None,
+                    rack=None,
+                )
+            self.assertEqual(str(ctx.exception), "documentation_url_invalid")
+        self.assertFalse((Path(self.tmp.name) / "site-bods" / "bod-docs-bad").exists())
+
+        folder = Path(self.tmp.name) / "site-bods" / "bod-old-docs"
+        folder.mkdir(parents=True)
+        (folder / "record.json").write_text(
+            json.dumps(
+                {"id": "bod-old-docs", "name": "Before documentation", "siteCode": "OLD2"}
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+        opened = SiteBodStore(self.tmp.name).snapshot()
+        old = next(row for row in opened["siteBods"] if row["id"] == "bod-old-docs")
+        self.assertEqual(old["name"], "Before documentation")
+        self.assertEqual(old["siteCode"], "OLD2")
+        self.assertEqual(old["rackElevation"], "")
+        self.assertEqual(old["rackLayout"], "")
+        self.assertEqual(old["p2pMatrix"], "")
+        raw = json.loads((folder / "record.json").read_text(encoding="utf-8"))
+        self.assertNotIn("rackElevation", raw)
+        self.assertNotIn("rackLayout", raw)
+        self.assertNotIn("p2pMatrix", raw)
+
     def test_oem_odm_persists_and_older_records_stay_empty(self) -> None:
         saved = self.store.upsert(
             "bod-oem",

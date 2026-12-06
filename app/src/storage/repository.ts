@@ -11,6 +11,7 @@ import {
 } from '../data/seed';
 import { evaluateSite } from '../lib/engineering';
 import { migrateSitePlatform } from '../lib/gpuPlatform';
+import { httpUrlField } from '../lib/httpUrl';
 import { migrateSubnetVlans } from '../lib/subnetVlans';
 import { migrateStatus } from '../lib/revision';
 import type {
@@ -237,6 +238,9 @@ function migrateSiteBods(siteBods: SiteBod[]): SiteBod[] {
       name: textField(s.name),
       projectType: choiceField(s.projectType, PROJECT_TYPES),
       projectDetail: textField(s.projectDetail),
+      rackElevation: httpUrlField(s.rackElevation),
+      rackLayout: httpUrlField(s.rackLayout),
+      p2pMatrix: httpUrlField(s.p2pMatrix),
       templateId: textField(s.templateId),
       siteCode: textField(s.siteCode),
       location: textField(s.location),

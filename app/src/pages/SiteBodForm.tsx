@@ -27,6 +27,7 @@ import {
   isDocxFileName,
 } from '../lib/artifactBinary';
 import { CHECK_STATUS_LABEL, evaluateSite } from '../lib/engineering';
+import { HTTP_URL_PATTERN } from '../lib/httpUrl';
 import { cloneSubnetVlanPlan, emptySubnetLine } from '../lib/subnetVlans';
 import { formatWhen } from '../lib/revision';
 import { downloadSiteArtifact } from '../storage/siteBodApi';
@@ -169,6 +170,9 @@ function siteFields(
     name: site.name,
     projectType: site.projectType,
     projectDetail: site.projectDetail,
+    rackElevation: site.rackElevation,
+    rackLayout: site.rackLayout,
+    p2pMatrix: site.p2pMatrix,
     siteCode: site.siteCode,
     location: site.location,
     powerBudgetMw: site.powerBudgetMw,
@@ -599,6 +603,59 @@ function SiteBodEditor() {
                 required
               />
             </section>
+          </div>
+        </FormPanel>
+
+        <FormPanel id="panel-project-documentation" title="Project documentation">
+          <div className="grid-3">
+            <div className="field">
+              <label htmlFor="rackElevation">Rack Elevation</label>
+              <input
+                id="rackElevation"
+                type="url"
+                inputMode="url"
+                autoComplete="off"
+                spellCheck={false}
+                placeholder="https://"
+                value={form.rackElevation}
+                onChange={(e) => set('rackElevation', e.target.value.trim())}
+                required
+                pattern={HTTP_URL_PATTERN}
+                title="Enter an http or https URL"
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="rackLayout">Rack Layout</label>
+              <input
+                id="rackLayout"
+                type="url"
+                inputMode="url"
+                autoComplete="off"
+                spellCheck={false}
+                placeholder="https://"
+                value={form.rackLayout}
+                onChange={(e) => set('rackLayout', e.target.value.trim())}
+                required
+                pattern={HTTP_URL_PATTERN}
+                title="Enter an http or https URL"
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="p2pMatrix">P2P Matrix</label>
+              <input
+                id="p2pMatrix"
+                type="url"
+                inputMode="url"
+                autoComplete="off"
+                spellCheck={false}
+                placeholder="https://"
+                value={form.p2pMatrix}
+                onChange={(e) => set('p2pMatrix', e.target.value.trim())}
+                required
+                pattern={HTTP_URL_PATTERN}
+                title="Enter an http or https URL"
+              />
+            </div>
           </div>
         </FormPanel>
 

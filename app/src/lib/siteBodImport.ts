@@ -2,6 +2,7 @@ import { readSiteCoolingFields } from '../data/cooling';
 import { blankEdgeNetwork, blankNetris, blankSiteBod } from '../data/seed';
 import { migrateSubnetVlans } from './subnetVlans';
 import { migrateSitePlatform } from './gpuPlatform';
+import { httpUrlField } from './httpUrl';
 import { migrateStatus } from './revision';
 import type {
   CduTopology,
@@ -17,6 +18,7 @@ import type {
   StoragePlan,
 } from '../types/models';
 import { EDGE_SCOPES, NETRIS_DEPLOYMENTS, OEM_ODM_OPTIONS, PROJECT_TYPES } from '../types/models';
+
 const COOLING_MODES: CoolingMode[] = ['liquid', 'air', 'hybrid', 'rdhx'];
 const CDU_TOPOLOGIES: CduTopology[] = [
   'in-rack',
@@ -159,6 +161,9 @@ export function normalizeSiteBod(
     name: asString(raw.name, base.name),
     projectType: asListed(raw.projectType, PROJECT_TYPES),
     projectDetail: asString(raw.projectDetail, ''),
+    rackElevation: httpUrlField(raw.rackElevation),
+    rackLayout: httpUrlField(raw.rackLayout),
+    p2pMatrix: httpUrlField(raw.p2pMatrix),
     siteCode: asString(raw.siteCode, base.siteCode),
     location: asString(raw.location, base.location),
     powerBudgetMw: asNumber(raw.powerBudgetMw, base.powerBudgetMw),

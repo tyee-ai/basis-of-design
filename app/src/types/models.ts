@@ -352,6 +352,12 @@ export interface SiteBod extends SiteCoolingImplementation {
   projectType: ProjectType;
   /** Free-text detail of the project. Empty until written. */
   projectDetail: string;
+  /** Rack elevation drawing. Empty until filled, including on older records. */
+  rackElevation: string;
+  /** Rack layout drawing. Empty until filled, including on older records. */
+  rackLayout: string;
+  /** Point-to-point matrix. Empty until filled, including on older records. */
+  p2pMatrix: string;
   siteCode: string;
   location: string;
   powerBudgetMw: number;

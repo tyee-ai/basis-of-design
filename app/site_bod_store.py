@@ -15,6 +15,7 @@ import re
 import shutil
 import threading
 from pathlib import Path
+from urllib.parse import urlparse
 
 # HTTP body cap is higher (base64 overhead). Decoded artifacts stay under this.
 MAX_ARTIFACT_BYTES = 24 * 1024 * 1024
@@ -776,6 +777,8 @@ _EDGE_SCOPES = ("In scope", "Not in scope", "Draft")
 _NETRIS_DEPLOYMENTS = ("HA cluster", "appliance pair", "cloud-hosted", "other")
 _PROJECT_TYPES = ("New", "Refit", "Move", "Expand")
 _OEM_ODM = ("Dell", "SuperMicro", "HPE", "Lenovo", "ODM")
+_DOC_URL_KEYS = ("rackElevation", "rackLayout", "p2pMatrix")
+_HTTP_URL_RE = re.compile(r"^https?://\S+\Z", re.IGNORECASE)
 
 
 def _blank_subnet_line() -> dict:
@@ -868,6 +871,29 @@ def _ensure_cooling_site(out: dict) -> None:
     out["coolantReturnMaxC"] = _optional_temperature(out.get("coolantReturnMaxC"))
 
 
+def _documentation_url(value: object, *, reject: bool) -> str:
+    """An http(s) URL, or empty when nothing was stored.
+
+    A filled value that is not an http or https URL is rejected on write.
+    On read it becomes empty so an older or hand-edited record still opens.
+    """
+    if not isinstance(value, str):
+        return ""
+    text = value.strip()
+    if not text:
+        return ""
+    parsed = urlparse(text)
+    if (
+        _HTTP_URL_RE.match(text)
+        and parsed.scheme.lower() in ("http", "https")
+        and parsed.netloc
+    ):
+        return text
+    if reject:
+        raise SiteBodError("documentation_url_invalid")
+    return ""
+
+
 def _ensure_shape(out: dict) -> None:
     """Fill strings and nested plans so an older partial record still opens."""
     for key in (
@@ -889,6 +915,8 @@ def _ensure_shape(out: dict) -> None:
             out[key] = ""
     project_type = out.get("projectType")
     out["projectType"] = project_type if project_type in _PROJECT_TYPES else ""
+    for key in _DOC_URL_KEYS:
+        out[key] = _documentation_url(out.get(key), reject=False)
     oem_odm = out.get("oemOdm")
     out["oemOdm"] = oem_odm if oem_odm in _OEM_ODM else ""
     if isinstance(out.get("powerBudgetMw"), bool) or not isinstance(out.get("powerBudgetMw"), (int, float)):
@@ -997,6 +1025,8 @@ def _prepare_record(site: dict, site_id: str) -> dict:
     record = dict(site)
     record.pop("artifactBinaryBase64", None)
     record["id"] = site_id
+    for key in _DOC_URL_KEYS:
+        record[key] = _documentation_url(record.get(key), reject=True)
     record = _normalize_site(record)
     _enforce_approval(record)
     return record
