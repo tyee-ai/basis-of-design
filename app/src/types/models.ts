@@ -15,9 +15,39 @@ export type RackStandard = '19" rack' | 'OCP v3 rack' | '';
 /** Cooling choice on the Racks section. Empty when an older mode does not map. */
 export type RackCooling = 'liquid' | 'hybrid' | 'air' | '';
 
+/**
+ * liquid, liquid/air, or air. Used beside capacity power and on each rack
+ * line. Empty until chosen. Not the Racks-section cooling (liquid / hybrid / air).
+ */
+export type CoolingCapability = 'liquid' | 'liquid/air' | 'air' | '';
+
+/** Rack-line count. `N/A` is stored apart from zero. */
+export type RackQuantity = number | 'N/A';
+
+/** One IP subnet and VLAN on a group line. */
+export interface SubnetVlanLine {
+  subnet: string;
+  vlan: string;
+}
+
+/** Groups on the IP Subnet and VLAN panel. Each holds one or more lines. */
+export const SUBNET_VLAN_GROUPS = [
+  { key: 'frontEnd', label: 'Front End' },
+  { key: 'services', label: 'Services' },
+  { key: 'storage', label: 'Storage' },
+  { key: 'backend', label: 'Backend' },
+  { key: 'management', label: 'Management' },
+] as const;
+
+export type SubnetVlanGroupKey = (typeof SUBNET_VLAN_GROUPS)[number]['key'];
+
+export type SubnetVlanPlan = Record<SubnetVlanGroupKey, SubnetVlanLine[]>;
+
 export interface RackLine {
-  quantity: number;
+  quantity: RackQuantity;
   standard: RackStandard;
+  /** Line cooling. Empty on older records. Not the Racks-section cooling. */
+  cooling: CoolingCapability;
 }
 
 export interface SiteRackPlan {
@@ -31,7 +61,8 @@ export interface SiteRackPlan {
 
 export type CoolingMode = 'liquid' | 'air' | 'hybrid' | 'rdhx';
 
-export type CduTopology = 'in-rack' | 'end-of-row' | 'perimeter' | 'none (air-only)';
+/** Empty until a site chooses one. Standards may still store a project default. */
+export type CduTopology = '' | 'in-rack' | 'end-of-row' | 'perimeter' | 'none (air-only)';
 
 /** Top or bottom connection / feed. Empty until the project sets it. */
 export type FeedSide = 'top' | 'bottom' | '';
@@ -214,13 +245,22 @@ export interface NetworkSwitchPlan {
 export interface CpuPlan {
   nodeCount: number;
   rackCount: number;
+  /** OEM / vendor for CPU nodes. Empty on records that have not been filled. */
+  vendor: string;
+  /** Current CPU node standard version. Empty until filled. */
+  currentStandardVersion: string;
   notes: string;
 }
 
 export interface StoragePlan {
   nodeCount: number;
+  /** Total storage in PB. The only storage-capacity number on the site. */
   capacityPb: number;
   rackCount: number;
+  /** OEM / vendor for storage nodes. Empty on records that have not been filled. */
+  vendor: string;
+  /** Current storage standard version. Empty until filled. */
+  currentStandardVersion: string;
   notes: string;
 }
 
@@ -232,6 +272,8 @@ export interface SiteBod {
   siteCode: string;
   location: string;
   powerBudgetMw: number;
+  /** Site Information cooling capability. Not the Racks cooling field. */
+  coolingCapability: CoolingCapability;
   gpuFamily: string;
   /** Follows the GPU family. Not typed separately. */
   gpuRail: SiteGpuRail;
@@ -280,6 +322,11 @@ export interface SiteBod {
   sla: string;
   /** Management plane switches. Same shape as North-South and East-West. */
   management: NetworkSwitchPlan;
+  /**
+   * IP subnet and VLAN lines for Front End, Services, Storage, Backend,
+   * and Management. Each group has at least one line.
+   */
+  subnetVlans: SubnetVlanPlan;
   /** Rule failures at last save. Empty array when the saved record passed. */
   validation: SiteValidation;
   /**

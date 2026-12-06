@@ -1,4 +1,5 @@
 import { blankSiteBod } from '../data/seed';
+import { migrateSubnetVlans } from './subnetVlans';
 import { migrateSitePlatform } from './gpuPlatform';
 import { migrateStatus } from './revision';
 import type {
@@ -73,6 +74,11 @@ function asCpu(v: unknown, fallback: CpuPlan): CpuPlan {
   return {
     nodeCount: asNumber(v.nodeCount, fallback.nodeCount),
     rackCount: asNumber(v.rackCount, fallback.rackCount),
+    vendor: asString(v.vendor, fallback.vendor),
+    currentStandardVersion: asString(
+      v.currentStandardVersion,
+      fallback.currentStandardVersion,
+    ),
     notes: asString(v.notes, fallback.notes),
   };
 }
@@ -83,6 +89,11 @@ function asStorage(v: unknown, fallback: StoragePlan): StoragePlan {
     nodeCount: asNumber(v.nodeCount, fallback.nodeCount),
     capacityPb: asNumber(v.capacityPb, fallback.capacityPb),
     rackCount: asNumber(v.rackCount, fallback.rackCount),
+    vendor: asString(v.vendor, fallback.vendor),
+    currentStandardVersion: asString(
+      v.currentStandardVersion,
+      fallback.currentStandardVersion,
+    ),
     notes: asString(v.notes, fallback.notes),
   };
 }
@@ -114,6 +125,11 @@ export function normalizeSiteBod(
     siteCode: asString(raw.siteCode, base.siteCode),
     location: asString(raw.location, base.location),
     powerBudgetMw: asNumber(raw.powerBudgetMw, base.powerBudgetMw),
+    coolingCapability: pickEnum(
+      raw.coolingCapability,
+      ['liquid', 'liquid/air', 'air'] as const,
+      '',
+    ),
     gpuFamily: asString(raw.gpuFamily, base.gpuFamily) || base.gpuFamily,
     gpuRail: base.gpuRail,
     hgxNodeCount: base.hgxNodeCount,
@@ -130,6 +146,10 @@ export function normalizeSiteBod(
     northSouth: asSwitchPlan(raw.northSouth, base.northSouth),
     eastWest: asSwitchPlan(raw.eastWest, base.eastWest),
     management: asSwitchPlan(raw.management, base.management),
+    subnetVlans: migrateSubnetVlans(raw.subnetVlans, {
+      ipSubnet: raw.ipSubnet,
+      vlan: raw.vlan,
+    }),
     cpu: asCpu(raw.cpu, base.cpu),
     storage: asStorage(raw.storage, base.storage),
     coolingMode: pickEnum(raw.coolingMode, COOLING_MODES, base.coolingMode),

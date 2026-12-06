@@ -16,7 +16,7 @@ from pathlib import Path
 
 import auth
 import status_server
-from site_bod_store import SiteBodError, SiteBodStore
+from site_bod_store import SiteBodError, SiteBodStore, canonical_failures
 
 
 DOCX = b"PK\x03\x04docx-bytes\x00\xff\xfe not-json"
@@ -237,11 +237,108 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(site["coolant"], "")
         self.assertEqual(site["sla"], "")
         self.assertEqual(site["cpu"]["nodeCount"], 0)
+        self.assertEqual(site["cpu"]["vendor"], "")
+        self.assertEqual(site["cpu"]["currentStandardVersion"], "")
         self.assertEqual(site["storage"]["nodeCount"], 0)
+        self.assertEqual(site["storage"]["capacityPb"], 0)
+        self.assertEqual(site["storage"]["vendor"], "")
+        self.assertEqual(site["storage"]["currentStandardVersion"], "")
+        self.assertEqual(site["coolingCapability"], "")
+        self.assertEqual(site["cduTopology"], "")
+        self.assertNotIn("ipSubnet", site)
+        self.assertNotIn("vlan", site)
+        for key in ("frontEnd", "services", "storage", "backend", "management"):
+            self.assertEqual(site["subnetVlans"][key], [{"subnet": "", "vlan": ""}])
         self.assertEqual(site["northSouth"]["leafCount"], 0)
         self.assertEqual(site["hgxNodeCount"], 72)
         self.assertEqual(site["gpuCount"], 576)
         self.assertEqual(site["id"], "bod-partial")
+
+    def test_cpu_storage_vendor_version_and_total_pb_persist(self) -> None:
+        saved = self.store.upsert(
+            "bod-cpu-stor",
+            {
+                "name": "CPU and storage",
+                "cpu": {
+                    "nodeCount": 4,
+                    "rackCount": 1,
+                    "vendor": "Dell",
+                    "currentStandardVersion": "CPU Node 2.0",
+                    "notes": "air",
+                },
+                "storage": {
+                    "nodeCount": 8,
+                    "rackCount": 2,
+                    "capacityPb": 3.5,
+                    "vendor": "VAST",
+                    "currentStandardVersion": "Storage 2.0",
+                    "notes": "scratch",
+                },
+            },
+            artifact=None,
+            rack=None,
+        )
+        site = saved["siteBod"]
+        self.assertEqual(site["cpu"]["vendor"], "Dell")
+        self.assertEqual(site["cpu"]["currentStandardVersion"], "CPU Node 2.0")
+        self.assertEqual(site["storage"]["vendor"], "VAST")
+        self.assertEqual(site["storage"]["currentStandardVersion"], "Storage 2.0")
+        self.assertEqual(site["storage"]["capacityPb"], 3.5)
+        record_path = Path(self.tmp.name) / "site-bods" / "bod-cpu-stor" / "record.json"
+        on_disk = json.loads(record_path.read_text(encoding="utf-8"))
+        self.assertEqual(on_disk["cpu"]["vendor"], "Dell")
+        self.assertEqual(on_disk["cpu"]["currentStandardVersion"], "CPU Node 2.0")
+        self.assertEqual(on_disk["storage"]["vendor"], "VAST")
+        self.assertEqual(on_disk["storage"]["currentStandardVersion"], "Storage 2.0")
+        self.assertEqual(on_disk["storage"]["capacityPb"], 3.5)
+        again = SiteBodStore(self.tmp.name).snapshot()
+        found = next(row for row in again["siteBods"] if row["id"] == "bod-cpu-stor")
+        self.assertEqual(found["storage"]["capacityPb"], 3.5)
+        self.assertEqual(found["cpu"]["currentStandardVersion"], "CPU Node 2.0")
+
+        legacy = self.store.upsert(
+            "bod-legacy-pb",
+            {
+                "name": "Legacy PB",
+                "storage": {"nodeCount": 2, "capacityPb": 12, "rackCount": 1},
+            },
+            artifact=None,
+            rack=None,
+        )
+        old = legacy["siteBod"]
+        self.assertEqual(old["storage"]["capacityPb"], 12)
+        self.assertEqual(old["storage"]["vendor"], "")
+        self.assertEqual(old["storage"]["currentStandardVersion"], "")
+        self.assertEqual(old["cpu"]["vendor"], "")
+        self.assertEqual(old["cpu"]["currentStandardVersion"], "")
+
+    def test_cooling_capability_persists_apart_from_rack_cooling(self) -> None:
+        saved = self.store.upsert(
+            "bod-cool-cap",
+            {
+                "name": "Cooling capability",
+                "coolingCapability": "liquid/air",
+                "coolingMode": "rdhx",
+                "racks": {"cooling": "hybrid"},
+            },
+            artifact=None,
+            rack=None,
+        )
+        site = saved["siteBod"]
+        self.assertEqual(site["coolingCapability"], "liquid/air")
+        self.assertEqual(site["coolingMode"], "rdhx")
+        self.assertEqual(site["racks"]["cooling"], "hybrid")
+        record_path = Path(self.tmp.name) / "site-bods" / "bod-cool-cap" / "record.json"
+        on_disk = json.loads(record_path.read_text(encoding="utf-8"))
+        self.assertEqual(on_disk["coolingCapability"], "liquid/air")
+        self.assertEqual(on_disk["racks"]["cooling"], "hybrid")
+        unknown = self.store.upsert(
+            "bod-cool-unknown",
+            {"name": "Unknown capability", "coolingCapability": "hybrid"},
+            artifact=None,
+            rack=None,
+        )
+        self.assertEqual(unknown["siteBod"]["coolingCapability"], "")
 
     def test_legacy_hgx_count_becomes_nodes(self) -> None:
         saved = self.store.upsert(
@@ -367,6 +464,204 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(record["racks"]["gpu"]["standard"], '19" rack')
         self.assertEqual(record["racks"]["cooling"], "hybrid")
         self.assertEqual(record["racks"]["cpu"]["standard"], "OCP v3 rack")
+        self.assertEqual(record["racks"]["gpu"]["cooling"], "")
+
+    def test_rack_line_cooling_persists_apart_from_other_cooling(self) -> None:
+        saved = self.store.upsert(
+            "bod-line-cool",
+            {
+                "name": "Line cooling",
+                "coolingCapability": "air",
+                "coolingMode": "liquid",
+                "racks": {
+                    "cooling": "hybrid",
+                    "gpu": {"quantity": 1, "standard": '19" rack', "cooling": "liquid"},
+                    "cpu": {"quantity": 1, "standard": "OCP v3 rack", "cooling": "liquid/air"},
+                    "storage": {"quantity": 1, "cooling": "air"},
+                    "edge": {"quantity": 1, "cooling": "liquid"},
+                    "demarc": {"quantity": 1, "cooling": "liquid/air"},
+                },
+            },
+            artifact=None,
+            rack=None,
+        )
+        site = saved["siteBod"]
+        self.assertEqual(site["coolingCapability"], "air")
+        self.assertEqual(site["coolingMode"], "liquid")
+        self.assertEqual(site["racks"]["cooling"], "hybrid")
+        self.assertEqual(site["racks"]["gpu"]["cooling"], "liquid")
+        self.assertEqual(site["racks"]["cpu"]["cooling"], "liquid/air")
+        self.assertEqual(site["racks"]["storage"]["cooling"], "air")
+        self.assertEqual(site["racks"]["edge"]["cooling"], "liquid")
+        self.assertEqual(site["racks"]["demarc"]["cooling"], "liquid/air")
+        record_path = Path(self.tmp.name) / "site-bods" / "bod-line-cool" / "record.json"
+        on_disk = json.loads(record_path.read_text(encoding="utf-8"))
+        self.assertEqual(on_disk["racks"]["cpu"]["cooling"], "liquid/air")
+        self.assertEqual(on_disk["coolingCapability"], "air")
+        self.assertEqual(on_disk["racks"]["cooling"], "hybrid")
+        unknown = self.store.upsert(
+            "bod-line-cool-old",
+            {"name": "Old lines", "racks": {"gpu": {"quantity": 2, "standard": '19" rack'}}},
+            artifact=None,
+            rack=None,
+        )
+        old = unknown["siteBod"]["racks"]
+        self.assertEqual(old["gpu"]["cooling"], "")
+        self.assertEqual(old["cpu"]["cooling"], "")
+        self.assertEqual(old["storage"]["cooling"], "")
+        self.assertEqual(old["edge"]["cooling"], "")
+        self.assertEqual(old["demarc"]["cooling"], "")
+
+    def test_rack_quantity_zero_and_na_both_persist(self) -> None:
+        saved = self.store.upsert(
+            "bod-qty",
+            {
+                "name": "Quantities",
+                "racks": {
+                    "gpu": {"quantity": 0, "standard": '19" rack'},
+                    "cpu": {"quantity": "N/A"},
+                    "storage": {"quantity": "n/a"},
+                    "edge": {"quantity": 3},
+                    "demarc": {},
+                },
+            },
+            artifact=None,
+            rack=None,
+        )
+        racks = saved["siteBod"]["racks"]
+        self.assertEqual(racks["gpu"]["quantity"], 0)
+        self.assertIsInstance(racks["gpu"]["quantity"], int)
+        self.assertEqual(racks["cpu"]["quantity"], "N/A")
+        self.assertEqual(racks["storage"]["quantity"], "N/A")
+        self.assertEqual(racks["edge"]["quantity"], 3)
+        self.assertEqual(racks["demarc"]["quantity"], 0)
+        self.assertIsInstance(racks["demarc"]["quantity"], int)
+        on_disk = json.loads(
+            (Path(self.tmp.name) / "site-bods" / "bod-qty" / "record.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        self.assertEqual(on_disk["racks"]["gpu"]["quantity"], 0)
+        self.assertEqual(on_disk["racks"]["cpu"]["quantity"], "N/A")
+        self.assertNotEqual(on_disk["racks"]["gpu"]["quantity"], on_disk["racks"]["cpu"]["quantity"])
+
+    def test_subnet_vlan_groups_persist(self) -> None:
+        saved = self.store.upsert(
+            "bod-vlan",
+            {
+                "name": "Subnet",
+                "subnetVlans": {
+                    "frontEnd": [
+                        {"subnet": "10.8.0.0/24", "vlan": "120"},
+                        {"subnet": "10.8.1.0/24", "vlan": "121"},
+                    ],
+                    "storage": [{"subnet": "10.9.0.0/24", "vlan": "200"}],
+                    "management": [
+                        {"subnet": "", "vlan": ""},
+                        {"subnet": "10.4.0.0/24", "vlan": "40"},
+                    ],
+                },
+            },
+            artifact=None,
+            rack=None,
+        )
+        site = saved["siteBod"]
+        plan = site["subnetVlans"]
+        self.assertEqual(
+            plan["frontEnd"],
+            [
+                {"subnet": "10.8.0.0/24", "vlan": "120"},
+                {"subnet": "10.8.1.0/24", "vlan": "121"},
+            ],
+        )
+        self.assertEqual(plan["services"], [{"subnet": "", "vlan": ""}])
+        self.assertEqual(plan["storage"], [{"subnet": "10.9.0.0/24", "vlan": "200"}])
+        self.assertEqual(plan["backend"], [{"subnet": "", "vlan": ""}])
+        self.assertEqual(
+            plan["management"],
+            [
+                {"subnet": "", "vlan": ""},
+                {"subnet": "10.4.0.0/24", "vlan": "40"},
+            ],
+        )
+        self.assertNotIn("ipSubnet", site)
+        self.assertNotIn("vlan", site)
+        on_disk = json.loads(
+            (Path(self.tmp.name) / "site-bods" / "bod-vlan" / "record.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        self.assertEqual(on_disk["subnetVlans"]["frontEnd"][1]["vlan"], "121")
+        self.assertEqual(on_disk["subnetVlans"]["storage"][0]["subnet"], "10.9.0.0/24")
+        self.assertNotIn("ipSubnet", on_disk)
+
+    def test_legacy_subnet_pair_opens_on_front_end(self) -> None:
+        saved = self.store.upsert(
+            "bod-legacy-subnet",
+            {"name": "Old pair", "ipSubnet": "10.1.0.0/24", "vlan": "40"},
+            artifact=None,
+            rack=None,
+        )
+        plan = saved["siteBod"]["subnetVlans"]
+        self.assertEqual(plan["frontEnd"], [{"subnet": "10.1.0.0/24", "vlan": "40"}])
+        self.assertEqual(plan["services"], [{"subnet": "", "vlan": ""}])
+        self.assertEqual(plan["backend"], [{"subnet": "", "vlan": ""}])
+        self.assertNotIn("ipSubnet", saved["siteBod"])
+        self.assertNotIn("vlan", saved["siteBod"])
+
+    def test_new_site_cdu_stays_empty(self) -> None:
+        saved = self.store.upsert(
+            "bod-cdu-empty",
+            {"name": "No CDU", "cduTopology": ""},
+            artifact=None,
+            rack=None,
+        )
+        self.assertEqual(saved["siteBod"]["cduTopology"], "")
+        on_disk = json.loads(
+            (Path(self.tmp.name) / "site-bods" / "bod-cdu-empty" / "record.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        self.assertEqual(on_disk["cduTopology"], "")
+        kept = self.store.upsert(
+            "bod-cdu-set",
+            {"name": "CDU set", "cduTopology": "end-of-row"},
+            artifact=None,
+            rack=None,
+        )
+        self.assertEqual(kept["siteBod"]["cduTopology"], "end-of-row")
+
+    def test_gpu_count_requires_known_family(self) -> None:
+        base = {
+            "siteCode": "YVR",
+            "location": "YVR",
+            "gpuFamily": "Other",
+            "gpuRail": "HGX / NVL8 rack server",
+            "powerBudgetMw": 1,
+            "sla": "99.9%",
+            "suCount": 1,
+            "suBaselineOverride": "custom",
+            "gpuCount": 64,
+            "coolingMode": "air",
+            "cduTopology": "",
+            "northSouth": {"leafCount": 1},
+            "eastWest": {"leafCount": 1},
+            "management": {"leafCount": 1},
+        }
+        details = {row["id"]: row["detail"] for row in canonical_failures(base)}
+        self.assertIn("H100", details["gpu-count"])
+        self.assertIn("Vera Rubin", details["gpu-count"])
+        matched = dict(base)
+        matched["gpuFamily"] = "B300"
+        matched_ids = {row["id"] for row in canonical_failures(matched)}
+        self.assertNotIn("gpu-count", matched_ids)
+        missing = dict(matched)
+        missing["gpuCount"] = 0
+        missing_details = {row["id"]: row["detail"] for row in canonical_failures(missing)}
+        self.assertEqual(
+            missing_details["gpu-count"],
+            "Enter Node counts for HGX or NVL72.",
+        )
 
 
 class ApiTests(unittest.TestCase):

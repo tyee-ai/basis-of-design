@@ -27,6 +27,7 @@ _HGX_RAIL = "HGX / NVL8 rack server"
 _RACK_RAIL = "Rack Scale / NVL72"
 _RACK_STANDARDS = frozenset({'19" rack', "OCP v3 rack"})
 _RACK_COOLINGS = frozenset({"liquid", "hybrid", "air"})
+_COOLING_CAPABILITIES = frozenset({"liquid", "liquid/air", "air"})
 _FABRICS = frozenset({"InfiniBand", "RoCEv2"})
 _RACK_LINES = ("gpu", "cpu", "storage", "edge", "demarc")
 _CATALOG_SOURCES = frozenset(
@@ -477,8 +478,8 @@ def canonical_failures(record: dict) -> list[dict]:
     ):
         add(
             "capacity-storage",
-            "Capacity — storage",
-            "Storage capacity is required when storage nodes are set.",
+            "Total storage (PB)",
+            "Total storage in PB is required when storage nodes are set.",
         )
     sla = record.get("sla") if isinstance(record.get("sla"), str) else ""
     if not sla.strip():
@@ -495,12 +496,12 @@ def canonical_failures(record: dict) -> list[dict]:
         )
     gpu = record.get("gpuCount")
     gpu_ok = not isinstance(gpu, bool) and isinstance(gpu, (int, float)) and gpu > 0
-    if not gpu_ok:
-        kind = _family_kind(family) or _kind_from_rail(rail)
-        if kind == "rack":
-            detail = "Enter an NVL72 rack count. GPU count = racks × 72."
-        else:
-            detail = "Enter an HGX node count. GPU count = nodes × 8."
+    if not _gpu_family_matches(family) or not gpu_ok:
+        detail = (
+            "GPU family must match HGX (H100, H200, B200, B300) or NVL72 (GB300, Vera Rubin)."
+            if not _gpu_family_matches(family)
+            else "Enter Node counts for HGX or NVL72."
+        )
         add("gpu-count", "GPU count", detail)
     cooling = record.get("coolingMode") if isinstance(record.get("coolingMode"), str) else ""
     needs_fluid = cooling in ("liquid", "hybrid", "rdhx")
@@ -533,6 +534,11 @@ def _blank_switch() -> dict:
         "type": "",
         "notes": "",
     }
+
+
+def _gpu_family_matches(family: str) -> bool:
+    key = (family or "").strip().lower()
+    return key in {"h100", "h200", "b200", "b300", "gb300", "vera rubin"}
 
 
 def _family_kind(family: str) -> str | None:
@@ -633,13 +639,31 @@ def _migrate_fabric(record: dict) -> str:
     return ""
 
 
+def _rack_quantity(value: object) -> int | str:
+    """A count, including 0, or N/A. Missing and invalid values stay 0."""
+    if isinstance(value, str) and value.strip().lower() == "n/a":
+        return "N/A"
+    if isinstance(value, bool):
+        return 0
+    if isinstance(value, str):
+        text = value.strip()
+        if not text.isdigit():
+            return 0
+        return int(text)
+    if isinstance(value, (int, float)):
+        n = int(value)
+        return n if n >= 0 else 0
+    return 0
+
+
 def _rack_line(value: object) -> dict:
     row = value if isinstance(value, dict) else {}
-    quantity = _opt_int(row.get("quantity"))
     standard = row.get("standard")
+    cooling = row.get("cooling")
     return {
-        "quantity": quantity if quantity is not None and quantity > 0 else 0,
+        "quantity": _rack_quantity(row.get("quantity")),
         "standard": standard if standard in _RACK_STANDARDS else "",
+        "cooling": cooling if cooling in _COOLING_CAPABILITIES else "",
     }
 
 
@@ -650,7 +674,7 @@ def _migrate_racks(record: dict) -> dict:
         cooling = raw["cooling"]
     elif record.get("coolingMode") in _RACK_COOLINGS:
         cooling = record["coolingMode"]
-    plan = {key: {"quantity": 0, "standard": ""} for key in _RACK_LINES}
+    plan = {key: {"quantity": 0, "standard": "", "cooling": ""} for key in _RACK_LINES}
     plan["cooling"] = cooling
     if not raw:
         return plan
@@ -745,6 +769,50 @@ def _ensure_block(out: dict, key: str) -> None:
             block[text_key] = ""
 
 
+_SUBNET_VLAN_GROUPS = ("frontEnd", "services", "storage", "backend", "management")
+
+
+def _blank_subnet_line() -> dict:
+    return {"subnet": "", "vlan": ""}
+
+
+def _subnet_line(row: object) -> dict | None:
+    if not isinstance(row, dict):
+        return None
+    subnet = row.get("subnet")
+    vlan = row.get("vlan")
+    return {
+        "subnet": subnet if isinstance(subnet, str) else "",
+        "vlan": vlan if isinstance(vlan, str) else "",
+    }
+
+
+def _migrate_subnet_vlans(out: dict) -> None:
+    """Five groups, each with at least one line. A lone older pair stays on Front End."""
+    raw = out.get("subnetVlans")
+    source = raw if isinstance(raw, dict) else None
+    plan: dict = {}
+    had_plan = False
+    for key in _SUBNET_VLAN_GROUPS:
+        lines: list = []
+        rows = source.get(key) if source is not None else None
+        if isinstance(rows, list):
+            had_plan = True
+            for row in rows:
+                line = _subnet_line(row)
+                if line is not None:
+                    lines.append(line)
+        plan[key] = lines or [_blank_subnet_line()]
+    if not had_plan:
+        legacy_subnet = out.get("ipSubnet") if isinstance(out.get("ipSubnet"), str) else ""
+        legacy_vlan = out.get("vlan") if isinstance(out.get("vlan"), str) else ""
+        if legacy_subnet or legacy_vlan:
+            plan["frontEnd"] = [{"subnet": legacy_subnet, "vlan": legacy_vlan}]
+    out["subnetVlans"] = plan
+    out.pop("ipSubnet", None)
+    out.pop("vlan", None)
+
+
 def _ensure_shape(out: dict) -> None:
     """Fill strings and nested plans so an older partial record still opens."""
     for key in (
@@ -773,6 +841,12 @@ def _ensure_shape(out: dict) -> None:
     out["cpu"] = {
         "nodeCount": _as_int(cpu.get("nodeCount")),
         "rackCount": _as_int(cpu.get("rackCount")),
+        "vendor": cpu.get("vendor") if isinstance(cpu.get("vendor"), str) else "",
+        "currentStandardVersion": (
+            cpu.get("currentStandardVersion")
+            if isinstance(cpu.get("currentStandardVersion"), str)
+            else ""
+        ),
         "notes": cpu.get("notes") if isinstance(cpu.get("notes"), str) else "",
     }
     storage = out.get("storage") if isinstance(out.get("storage"), dict) else {}
@@ -781,12 +855,21 @@ def _ensure_shape(out: dict) -> None:
         "nodeCount": _as_int(storage.get("nodeCount")),
         "capacityPb": cap if not isinstance(cap, bool) and isinstance(cap, (int, float)) else 0,
         "rackCount": _as_int(storage.get("rackCount")),
+        "vendor": storage.get("vendor") if isinstance(storage.get("vendor"), str) else "",
+        "currentStandardVersion": (
+            storage.get("currentStandardVersion")
+            if isinstance(storage.get("currentStandardVersion"), str)
+            else ""
+        ),
         "notes": storage.get("notes") if isinstance(storage.get("notes"), str) else "",
     }
+    capability = out.get("coolingCapability")
+    out["coolingCapability"] = capability if capability in _COOLING_CAPABILITIES else ""
     if out.get("coolingMode") not in ("liquid", "air", "hybrid", "rdhx"):
         out["coolingMode"] = "liquid"
     if out.get("cduTopology") not in ("in-rack", "end-of-row", "perimeter", "none (air-only)"):
-        out["cduTopology"] = "end-of-row"
+        out["cduTopology"] = ""
+    _migrate_subnet_vlans(out)
 
 
 def _normalize_site(record: dict) -> dict:

@@ -11,6 +11,22 @@ import type {
   ValidationFailure,
 } from '../types/models';
 
+const GPU_COUNT_COMMENT = 'Enter Node counts for HGX or NVL72.';
+const GPU_FAMILY_ERROR =
+  'GPU family must match HGX (H100, H200, B200, B300) or NVL72 (GB300, Vera Rubin).';
+
+function gpuFamilyMatches(family: string): boolean {
+  const key = family.trim().toLowerCase();
+  return (
+    key === 'h100' ||
+    key === 'h200' ||
+    key === 'b200' ||
+    key === 'b300' ||
+    key === 'gb300' ||
+    key === 'vera rubin'
+  );
+}
+
 export interface DesignCheck {
   id: string;
   rule: string;
@@ -273,13 +289,13 @@ export function evaluateSite(
     ),
     check(
       'capacity-storage',
-      'Capacity — storage',
+      'Total storage (PB)',
       storageNodes <= 0 || storagePb > 0,
       storageNodes <= 0
-        ? 'No storage nodes, so storage capacity is not required.'
+        ? 'No storage nodes, so total storage is not required.'
         : storagePb > 0
           ? `${storagePb} PB`
-          : 'Storage capacity is required when storage nodes are set.',
+          : 'Total storage in PB is required when storage nodes are set.',
     ),
     check(
       'sla',
@@ -306,10 +322,12 @@ export function evaluateSite(
     check(
       'gpu-count',
       'GPU count',
-      design.gpuCount != null && design.gpuCount > 0,
-      design.gpuCount != null && design.gpuCount > 0
-        ? `${design.gpuCount} GPUs. ${design.basisNote}`
-        : design.basisNote,
+      gpuFamilyMatches(site.gpuFamily) && design.gpuCount != null && design.gpuCount > 0,
+      !gpuFamilyMatches(site.gpuFamily)
+        ? GPU_FAMILY_ERROR
+        : design.gpuCount != null && design.gpuCount > 0
+          ? `${design.gpuCount} GPUs. ${GPU_COUNT_COMMENT}`
+          : GPU_COUNT_COMMENT,
     ),
     check(
       'su-standards',

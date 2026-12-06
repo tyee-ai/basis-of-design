@@ -1,4 +1,5 @@
 import { emptyRackPlan, HGX_SITE_RAIL } from '../lib/gpuPlatform';
+import { emptySubnetVlanPlan } from '../lib/subnetVlans';
 import { defaultCatalog } from './catalog';
 import type {
   AppStore,
@@ -214,6 +215,7 @@ export function blankSiteBod(templateId: string): Omit<SiteBod, 'id' | 'createdA
     siteCode: '',
     location: '',
     powerBudgetMw: 0,
+    coolingCapability: '',
     gpuFamily: 'B300',
     gpuRail: HGX_SITE_RAIL,
     hgxNodeCount: null,
@@ -225,17 +227,31 @@ export function blankSiteBod(templateId: string): Omit<SiteBod, 'id' | 'createdA
     suCount: 1,
     northSouth: blankNetworkSwitchPlan(),
     eastWest: blankNetworkSwitchPlan(),
-    cpu: { nodeCount: 0, rackCount: 0, notes: '' },
-    storage: { nodeCount: 0, capacityPb: 0, rackCount: 0, notes: '' },
+    cpu: {
+      nodeCount: 0,
+      rackCount: 0,
+      vendor: '',
+      currentStandardVersion: '',
+      notes: '',
+    },
+    storage: {
+      nodeCount: 0,
+      capacityPb: 0,
+      rackCount: 0,
+      vendor: '',
+      currentStandardVersion: '',
+      notes: '',
+    },
     coolingMode: 'liquid',
     coolant: 'PG25',
-    cduTopology: 'end-of-row',
+    cduTopology: '',
     status: 'draft',
     approvedBy: '',
     approvedAt: '',
     issuedAt: '',
     sla: '',
     management: blankNetworkSwitchPlan(),
+    subnetVlans: emptySubnetVlanPlan(),
     validation: { checkedAt: '', failures: [] },
     notes: '',
     artifactLink: '',
