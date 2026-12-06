@@ -339,6 +339,15 @@ export interface NetrisPlan {
 export const PROJECT_TYPES = ['New', 'Refit', 'Move', 'Expand'] as const;
 export type ProjectType = (typeof PROJECT_TYPES)[number] | '';
 
+/** Target use on the Project Scope panel. Empty until chosen. */
+export const TARGET_USES = [
+  'Eng/dev',
+  'Reserved',
+  'On Demand',
+  'Lightning Platform',
+] as const;
+export type TargetUse = (typeof TARGET_USES)[number] | '';
+
 /** OEM or ODM on the GPU Family panel. Empty until chosen. */
 export const OEM_ODM_OPTIONS = ['Dell', 'SuperMicro', 'HPE', 'Lenovo', 'ODM'] as const;
 export type OemOdm = (typeof OEM_ODM_OPTIONS)[number] | '';
@@ -352,6 +361,8 @@ export interface SiteBod extends SiteCoolingImplementation {
   projectType: ProjectType;
   /** Free-text detail of the project. Empty until written. */
   projectDetail: string;
+  /** Target use. Empty until chosen, including on older records. */
+  targetUse: TargetUse;
   /** Rack elevation drawing. Empty until filled, including on older records. */
   rackElevation: string;
   /** Rack layout drawing. Empty until filled, including on older records. */

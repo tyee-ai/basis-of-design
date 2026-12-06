@@ -776,6 +776,7 @@ _SUBNET_VLAN_GROUPS = ("frontEnd", "services", "storage", "backend", "management
 _EDGE_SCOPES = ("In scope", "Not in scope", "Draft")
 _NETRIS_DEPLOYMENTS = ("HA cluster", "appliance pair", "cloud-hosted", "other")
 _PROJECT_TYPES = ("New", "Refit", "Move", "Expand")
+_TARGET_USES = ("Eng/dev", "Reserved", "On Demand", "Lightning Platform")
 _OEM_ODM = ("Dell", "SuperMicro", "HPE", "Lenovo", "ODM")
 _DOC_URL_KEYS = ("rackElevation", "rackLayout", "p2pMatrix")
 _HTTP_URL_RE = re.compile(r"^https?://\S+\Z", re.IGNORECASE)
@@ -915,6 +916,8 @@ def _ensure_shape(out: dict) -> None:
             out[key] = ""
     project_type = out.get("projectType")
     out["projectType"] = project_type if project_type in _PROJECT_TYPES else ""
+    target_use = out.get("targetUse")
+    out["targetUse"] = target_use if target_use in _TARGET_USES else ""
     for key in _DOC_URL_KEYS:
         out[key] = _documentation_url(out.get(key), reject=False)
     oem_odm = out.get("oemOdm")
