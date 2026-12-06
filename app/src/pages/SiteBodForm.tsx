@@ -290,6 +290,15 @@ function SiteBodEditor() {
   const suHint = evaluation.design.baseline;
   const failureCount = evaluation.failures.length;
 
+  useEffect(() => {
+    const state = location.state as { showCheckErrors?: boolean } | null;
+    if (!state?.showCheckErrors) return;
+    const frame = window.requestAnimationFrame(() => {
+      document.getElementById('engineering-checks')?.scrollIntoView({ block: 'start' });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [location.state]);
+
   function set<K extends keyof typeof form>(key: K, value: (typeof form)[K]) {
     setForm((f) => ({ ...f, [key]: value }));
   }
@@ -383,7 +392,13 @@ function SiteBodEditor() {
           ? `Approved by ${saved.approvedBy}`
           : 'Site BoD saved on the server',
       );
-      if (!existing) navigate(`/sites/${saved.id}`, { replace: true });
+      if (!existing) {
+        navigate(`/sites/${saved.id}`, {
+          replace: true,
+          // Highlights follow the saved checks. A successful create does not clear them.
+          state: failureCount > 0 ? { showCheckErrors: true } : null,
+        });
+      }
     } catch (err) {
       setToast(err instanceof Error ? err.message : 'Could not save site BoD');
     } finally {
@@ -472,7 +487,7 @@ function SiteBodEditor() {
         </div>
       </div>
 
-      <form key={location.key} className="stack" onSubmit={onSubmit}>
+      <form key={location.key} className="stack" noValidate onSubmit={onSubmit}>
         <FormPanel id="panel-site-information" title="Site Information">
           <p className="panel-meta">
             Site code, location, capacity, and SLA.
@@ -1685,18 +1700,25 @@ function SiteBodEditor() {
           <p className="panel-meta">
             One line for each section on this form. A line is pass when that
             section has valid data, fail when the data does not match the
-            standard, or failed - incomplete when nothing is entered. Approval
-            stays closed until every line is pass.
+            standard, or failed - incomplete when nothing is entered. Create
+            saves the site while lines are still fail or failed - incomplete,
+            and those lines stay highlighted so they can be fixed later.
+            Approval stays closed until every line is pass.
           </p>
           <ul className="checks">
             {evaluation.checks.map((item) => (
               <li
                 key={item.id}
                 className={
-                  item.status === 'pass' ? 'ok' : item.status === 'fail' ? 'bad' : 'incomplete'
+                  item.status === 'pass'
+                    ? 'ok'
+                    : item.status === 'fail'
+                      ? 'bad highlighted'
+                      : 'incomplete highlighted'
                 }
                 data-check={item.id}
                 data-status={item.status}
+                data-highlighted={item.status === 'pass' ? 'false' : 'true'}
               >
                 <span className="check-mark">{CHECK_STATUS_LABEL[item.status]}</span>
                 <span>
@@ -1732,7 +1754,8 @@ function SiteBodEditor() {
             <p className="check-detail">
               {failureCount}{' '}
               {failureCount === 1 ? 'check is not passing' : 'checks are not passing'}.
-              Issue is allowed. Approval waits until every check passes.
+              Create still saves this site. Issue is allowed. Highlighted lines
+              stay until they pass. Approval waits until every check passes.
             </p>
           )}
           <div className="grid-3">
