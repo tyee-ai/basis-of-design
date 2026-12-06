@@ -1114,11 +1114,42 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(str(ctx.exception), "approval_blocked_by_validation")
         self.assertFalse((Path(self.tmp.name) / "site-bods" / "bod-cdu-blank").exists())
 
-        air_empty = self._approved(status="draft", coolingMode="air", cduTopology="", coolant="")
-        air_details = {row["id"]: row["detail"] for row in canonical_failures(air_empty)}
-        self.assertIn("cooling", air_details)
-        self.assertIn("CDU", air_details["cooling"])
-        self.assertNotIn("Coolant is required", air_details["cooling"])
+        air_empty = self._approved(
+            status="draft",
+            coolingMode="air",
+            cduTopology="",
+            coolant="",
+            cduRedundancy="",
+            coolantInletC=None,
+            coolantReturnMaxC=None,
+            cduConnectorValveType="",
+            cduHoseLength="",
+            cduHoseDiameter="",
+            cduConnection="",
+            inRackCduVendors="",
+            endOfRowCduVendors="",
+            rdhxVendor="",
+            rdhxConnectorType="",
+            rdhxLiquidFeed="",
+            rdhxPowerFeed="",
+        )
+        self.assertNotIn("cooling", {row["id"] for row in canonical_failures(air_empty)})
+
+        air_missing = self._approved(
+            status="draft",
+            coolingMode="air",
+            cduTopology="",
+            coolant="",
+            rdhxVendor="",
+            airInletTemperature="",
+            airCfmRequirements="",
+        )
+        air_missing_details = {row["id"]: row["detail"] for row in canonical_failures(air_missing)}
+        self.assertIn("Air inlet temperature is required.", air_missing_details["cooling"])
+        self.assertIn("Air CFM requirements are required.", air_missing_details["cooling"])
+        self.assertNotIn("CDU", air_missing_details["cooling"])
+        self.assertNotIn("Coolant", air_missing_details["cooling"])
+        self.assertNotIn("RDHX", air_missing_details["cooling"])
 
         air_none = self._approved(
             status="draft",
@@ -1127,6 +1158,11 @@ class StoreTests(unittest.TestCase):
             coolant="",
         )
         self.assertNotIn("cooling", {row["id"] for row in canonical_failures(air_none)})
+
+        for mode in ("liquid", "hybrid", "rdhx"):
+            still_liquid = self._approved(status="draft", coolingMode=mode, cduTopology="")
+            mode_details = {row["id"]: row["detail"] for row in canonical_failures(still_liquid)}
+            self.assertIn("CDU", mode_details["cooling"])
 
         liquid_none = self._approved(
             status="draft",
