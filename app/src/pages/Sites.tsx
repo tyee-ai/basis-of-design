@@ -114,6 +114,9 @@ export function Sites() {
                   <Link className="btn" to={`/sites/${s.id}`}>
                     Edit
                   </Link>
+                  <Link className="btn" to={`/sites/${s.id}/distribution`}>
+                    Distribution report
+                  </Link>
                   {isDocx ? (
                     <button
                       type="button"

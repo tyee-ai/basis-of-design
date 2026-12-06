@@ -159,6 +159,7 @@ docker run --rm -e BOD_HTTPS_PORT=7443 \
 | Templates | `/templates` | Browse / select / add BoD templates (seeded from `docs/bod-template`) |
 | Site BoDs | `/sites`, `/sites/new`, `/sites/import` | Requirements (site, platform, capacity, SLA, brief), engineering checks, and revision (draft / issued / approved). Stored on the server under `./data/site-bods` |
 | Packages | `/sites/:id/facility`, `/network`, `/deployment`, `/procurement` | Facility, network, deployment, and procurement packages generated from the saved site. Each page can download Markdown. Word `.docx` files are not converted |
+| Distribution report | `/sites/:id/distribution` | One full-data report of the saved site record, for distribution. Empty fields are omitted. Download the print-ready page or print it to PDF. Offered only after the site BoD is saved. Word `.docx` files are not converted |
 | Standards | `/standards/...` | Network Plane Naming, SU Baseline by GPU Family, Data Center Cooling, Power, Equipment catalog, Workflow |
 | Rack types | `/rack-types` | Rack-type summary matrix per site (foundation §3) |
 

@@ -30,7 +30,8 @@ export function Home() {
           <h2>Create site BoD</h2>
           <p>
             Requirements, SU sizing, North-South / East-West / management,
-            then facility, network, deployment, and procurement packages
+            then facility, network, deployment, and procurement packages,
+            plus a distribution report once the site is saved
           </p>
         </Link>
         <Link className="feature-link" to="/sites/import">
