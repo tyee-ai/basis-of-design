@@ -837,6 +837,7 @@ export function ImportSiteBod() {
                     setField('cduTopology', e.target.value as CduTopology)
                   }
                 >
+                  {form.cduTopology === '' && <option value="">Select</option>}
                   {CDU_TOPOLOGIES.map((c) => (
                     <option key={c} value={c}>
                       {c}

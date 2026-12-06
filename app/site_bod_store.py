@@ -496,12 +496,12 @@ def canonical_failures(record: dict) -> list[dict]:
         )
     gpu = record.get("gpuCount")
     gpu_ok = not isinstance(gpu, bool) and isinstance(gpu, (int, float)) and gpu > 0
-    if not gpu_ok:
-        kind = _family_kind(family) or _kind_from_rail(rail)
-        if kind == "rack":
-            detail = "Enter an NVL72 rack count. GPU count = racks × 72."
-        else:
-            detail = "Enter an HGX node count. GPU count = nodes × 8."
+    if not _gpu_family_matches(family) or not gpu_ok:
+        detail = (
+            "GPU family must match HGX (H100, H200, B200, B300) or NVL72 (GB300, Vera Rubin)."
+            if not _gpu_family_matches(family)
+            else "Enter Node counts for HGX or NVL72."
+        )
         add("gpu-count", "GPU count", detail)
     cooling = record.get("coolingMode") if isinstance(record.get("coolingMode"), str) else ""
     needs_fluid = cooling in ("liquid", "hybrid", "rdhx")
@@ -534,6 +534,11 @@ def _blank_switch() -> dict:
         "type": "",
         "notes": "",
     }
+
+
+def _gpu_family_matches(family: str) -> bool:
+    key = (family or "").strip().lower()
+    return key in {"h100", "h200", "b200", "b300", "gb300", "vera rubin"}
 
 
 def _family_kind(family: str) -> str | None:
@@ -764,6 +769,50 @@ def _ensure_block(out: dict, key: str) -> None:
             block[text_key] = ""
 
 
+_SUBNET_VLAN_GROUPS = ("frontEnd", "services", "storage", "backend", "management")
+
+
+def _blank_subnet_line() -> dict:
+    return {"subnet": "", "vlan": ""}
+
+
+def _subnet_line(row: object) -> dict | None:
+    if not isinstance(row, dict):
+        return None
+    subnet = row.get("subnet")
+    vlan = row.get("vlan")
+    return {
+        "subnet": subnet if isinstance(subnet, str) else "",
+        "vlan": vlan if isinstance(vlan, str) else "",
+    }
+
+
+def _migrate_subnet_vlans(out: dict) -> None:
+    """Five groups, each with at least one line. A lone older pair stays on Front End."""
+    raw = out.get("subnetVlans")
+    source = raw if isinstance(raw, dict) else None
+    plan: dict = {}
+    had_plan = False
+    for key in _SUBNET_VLAN_GROUPS:
+        lines: list = []
+        rows = source.get(key) if source is not None else None
+        if isinstance(rows, list):
+            had_plan = True
+            for row in rows:
+                line = _subnet_line(row)
+                if line is not None:
+                    lines.append(line)
+        plan[key] = lines or [_blank_subnet_line()]
+    if not had_plan:
+        legacy_subnet = out.get("ipSubnet") if isinstance(out.get("ipSubnet"), str) else ""
+        legacy_vlan = out.get("vlan") if isinstance(out.get("vlan"), str) else ""
+        if legacy_subnet or legacy_vlan:
+            plan["frontEnd"] = [{"subnet": legacy_subnet, "vlan": legacy_vlan}]
+    out["subnetVlans"] = plan
+    out.pop("ipSubnet", None)
+    out.pop("vlan", None)
+
+
 def _ensure_shape(out: dict) -> None:
     """Fill strings and nested plans so an older partial record still opens."""
     for key in (
@@ -779,8 +828,6 @@ def _ensure_shape(out: dict) -> None:
         "approvedAt",
         "issuedAt",
         "suBaselineOverride",
-        "ipSubnet",
-        "vlan",
     ):
         if not isinstance(out.get(key), str):
             out[key] = ""
@@ -821,7 +868,8 @@ def _ensure_shape(out: dict) -> None:
     if out.get("coolingMode") not in ("liquid", "air", "hybrid", "rdhx"):
         out["coolingMode"] = "liquid"
     if out.get("cduTopology") not in ("in-rack", "end-of-row", "perimeter", "none (air-only)"):
-        out["cduTopology"] = "end-of-row"
+        out["cduTopology"] = ""
+    _migrate_subnet_vlans(out)
 
 
 def _normalize_site(record: dict) -> dict:

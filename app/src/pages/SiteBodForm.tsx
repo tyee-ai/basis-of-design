@@ -23,11 +23,13 @@ import {
   isDocxFileName,
 } from '../lib/artifactBinary';
 import { evaluateSite } from '../lib/engineering';
+import { cloneSubnetVlanPlan, emptySubnetLine } from '../lib/subnetVlans';
 import { formatWhen } from '../lib/revision';
 import { downloadSiteArtifact } from '../storage/siteBodApi';
 import { downloadJson } from '../lib/siteBodImport';
 import {
   REVISION_LABEL,
+  SUBNET_VLAN_GROUPS,
   type CduTopology,
   type CoolingCapability,
   type CoolingMode,
@@ -35,6 +37,8 @@ import {
   type RackQuantity,
   type RackStandard,
   type SiteBod,
+  type SubnetVlanGroupKey,
+  type SubnetVlanLine,
 } from '../types/models';
 
 const COOLING_CAPABILITIES: CoolingCapability[] = ['liquid', 'liquid/air', 'air'];
@@ -136,8 +140,7 @@ function siteFields(
     northSouth: { ...site.northSouth },
     eastWest: { ...site.eastWest },
     management: { ...site.management },
-    ipSubnet: site.ipSubnet,
-    vlan: site.vlan,
+    subnetVlans: cloneSubnetVlanPlan(site.subnetVlans),
     cpu: { ...site.cpu },
     storage: { ...site.storage },
     coolingMode: site.coolingMode,
@@ -189,7 +192,6 @@ function SiteBodEditor() {
         : {
             ...blankSiteBod(defaultTemplate),
             coolant: store.standards.cooling.coolant,
-            cduTopology: store.standards.cooling.cduTopology,
             coolingMode: store.standards.cooling.coolingMode,
           },
   );
@@ -222,6 +224,45 @@ function SiteBodEditor() {
 
   function set<K extends keyof typeof form>(key: K, value: (typeof form)[K]) {
     setForm((f) => ({ ...f, [key]: value }));
+  }
+
+  function updateSubnetLine(
+    group: SubnetVlanGroupKey,
+    index: number,
+    patch: Partial<SubnetVlanLine>,
+  ) {
+    setForm((current) => ({
+      ...current,
+      subnetVlans: {
+        ...current.subnetVlans,
+        [group]: current.subnetVlans[group].map((line, i) =>
+          i === index ? { ...line, ...patch } : line,
+        ),
+      },
+    }));
+  }
+
+  function addSubnetLine(group: SubnetVlanGroupKey) {
+    setForm((current) => ({
+      ...current,
+      subnetVlans: {
+        ...current.subnetVlans,
+        [group]: [...current.subnetVlans[group], emptySubnetLine()],
+      },
+    }));
+  }
+
+  function removeSubnetLine(group: SubnetVlanGroupKey, index: number) {
+    setForm((current) => {
+      const lines = current.subnetVlans[group].filter((_, i) => i !== index);
+      return {
+        ...current,
+        subnetVlans: {
+          ...current.subnetVlans,
+          [group]: lines.length > 0 ? lines : [emptySubnetLine()],
+        },
+      };
+    });
   }
 
   const platformKind = familyKind(form.gpuFamily) ?? kindFromRail(form.gpuRail);
@@ -363,8 +404,7 @@ function SiteBodEditor() {
       <form className="stack" onSubmit={onSubmit}>
         <FormPanel id="panel-site-information" title="Site Information">
           <p className="panel-meta">
-            Site code, location, capacity, platform, and SLA. The GPU rail
-            follows the family. GPU count is calculated under Scalable units.
+            Site code, location, capacity, and SLA.
           </p>
           <div className="grid-3">
             <div className="field">
@@ -417,30 +457,6 @@ function SiteBodEditor() {
                 ))}
               </select>
             </div>
-            <div className="field">
-              <label htmlFor="gpuFamily">Platform — GPU family</label>
-              <select
-                id="gpuFamily"
-                value={form.gpuFamily}
-                onChange={(e) => setFamily(e.target.value)}
-                required
-              >
-                {familyChoices.map((family) => (
-                  <option key={family} value={family}>
-                    {family}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="field span-2">
-              <div className="field-label" id="rail-label">
-                Platform — GPU rail
-              </div>
-              <div id="rail" className="derived" aria-labelledby="rail-label">
-                <strong>{form.gpuRail}</strong>
-                <span>Set by the GPU family.</span>
-              </div>
-            </div>
             <div className="field span-3">
               <label htmlFor="sla">SLA</label>
               <input
@@ -492,15 +508,39 @@ function SiteBodEditor() {
           </div>
         </FormPanel>
 
-        <FormPanel id="panel-scalable-units" title="Scalable units">
+        <FormPanel id="panel-gpu-family" title="GPU Family">
           <p className="panel-meta">
-            SU count stays the scalable-unit input. Baselines stay 32 nodes /
-            256 GPUs, 72 nodes / 576 GPUs, 16 racks / 1152 GPUs, and 14 racks /
-            1008 GPUs. GPU count is HGX nodes × 8 or NVL72 racks × 72. An
-            override records a foundation departure. It does not invent a new
-            size.
+            The GPU rail follows the family. SU count stays the scalable-unit
+            input. Baselines stay 32 nodes / 256 GPUs, 72 nodes / 576 GPUs, 16
+            racks / 1152 GPUs, and 14 racks / 1008 GPUs. GPU count is HGX nodes
+            × 8 or NVL72 racks × 72. An override records a foundation
+            departure. It does not invent a new size.
           </p>
           <div className="grid-3">
+            <div className="field">
+              <label htmlFor="gpuFamily">Platform — GPU family</label>
+              <select
+                id="gpuFamily"
+                value={form.gpuFamily}
+                onChange={(e) => setFamily(e.target.value)}
+                required
+              >
+                {familyChoices.map((family) => (
+                  <option key={family} value={family}>
+                    {family}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="field span-2">
+              <div className="field-label" id="rail-label">
+                Platform — GPU rail
+              </div>
+              <div id="rail" className="derived" aria-labelledby="rail-label">
+                <strong>{form.gpuRail}</strong>
+                <span>Set by the GPU family.</span>
+              </div>
+            </div>
             <div className="field">
               <label htmlFor="suCount">SU count</label>
               <input
@@ -624,26 +664,57 @@ function SiteBodEditor() {
         </FormPanel>
 
         <FormPanel id="panel-ip-subnet-vlan" title="IP Subnet and VLAN">
-          <div className="grid-3">
-            <div className="field span-2">
-              <label htmlFor="ipSubnet">IP subnet</label>
-              <input
-                id="ipSubnet"
-                value={form.ipSubnet}
-                onChange={(e) => set('ipSubnet', e.target.value)}
-                placeholder="10.0.0.0/24"
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="vlan">VLAN</label>
-              <input
-                id="vlan"
-                value={form.vlan}
-                onChange={(e) => set('vlan', e.target.value)}
-                placeholder="100"
-              />
-            </div>
-          </div>
+          {SUBNET_VLAN_GROUPS.map((group) => (
+            <section key={group.key} className="subnet-group">
+              <h3 className="panel-subhead">{group.label}</h3>
+              {form.subnetVlans[group.key].map((line, index) => (
+                <div className="subnet-line" key={`${group.key}-${index}`}>
+                  <div className="field">
+                    <label htmlFor={`subnet-${group.key}-${index}`}>IP subnet</label>
+                    <input
+                      id={`subnet-${group.key}-${index}`}
+                      value={line.subnet}
+                      onChange={(e) =>
+                        updateSubnetLine(group.key, index, { subnet: e.target.value })
+                      }
+                      placeholder="10.0.0.0/24"
+                    />
+                  </div>
+                  <div className="field">
+                    <label htmlFor={`vlan-${group.key}-${index}`}>VLAN</label>
+                    <input
+                      id={`vlan-${group.key}-${index}`}
+                      value={line.vlan}
+                      onChange={(e) =>
+                        updateSubnetLine(group.key, index, { vlan: e.target.value })
+                      }
+                      placeholder="100"
+                    />
+                  </div>
+                  {form.subnetVlans[group.key].length > 1 ? (
+                    <button
+                      type="button"
+                      className="btn btn-ghost"
+                      aria-label={`Remove ${group.label} line ${index + 1}`}
+                      onClick={() => removeSubnetLine(group.key, index)}
+                    >
+                      Remove
+                    </button>
+                  ) : (
+                    <span />
+                  )}
+                </div>
+              ))}
+              <button
+                type="button"
+                className="btn subnet-add"
+                aria-label={`Add ${group.label} line`}
+                onClick={() => addSubnetLine(group.key)}
+              >
+                Add line
+              </button>
+            </section>
+          ))}
         </FormPanel>
 
         <FormPanel id="panel-cpu-storage" title="CPU & storage">
@@ -885,7 +956,7 @@ function SiteBodEditor() {
           </div>
         </FormPanel>
 
-        <FormPanel id="panel-cooling" title="Cooling defaults (this site)">
+        <FormPanel id="panel-cooling" title="Cooling - Site Implementation">
           <p className="panel-meta">
             Modes include RDHX (vendor: {store.standards.cooling.rdhxVendor}).
             CDU vendors —{' '}
@@ -928,6 +999,7 @@ function SiteBodEditor() {
                   set('cduTopology', e.target.value as CduTopology)
                 }
               >
+                {form.cduTopology === '' && <option value="">Select</option>}
                 {CDU_TOPOLOGIES.map((c) => (
                   <option key={c} value={c}>
                     {c}

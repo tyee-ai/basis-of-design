@@ -1,4 +1,5 @@
 import { emptyRackPlan, HGX_SITE_RAIL } from '../lib/gpuPlatform';
+import { emptySubnetVlanPlan } from '../lib/subnetVlans';
 import { defaultCatalog } from './catalog';
 import type {
   AppStore,
@@ -243,15 +244,14 @@ export function blankSiteBod(templateId: string): Omit<SiteBod, 'id' | 'createdA
     },
     coolingMode: 'liquid',
     coolant: 'PG25',
-    cduTopology: 'end-of-row',
+    cduTopology: '',
     status: 'draft',
     approvedBy: '',
     approvedAt: '',
     issuedAt: '',
     sla: '',
     management: blankNetworkSwitchPlan(),
-    ipSubnet: '',
-    vlan: '',
+    subnetVlans: emptySubnetVlanPlan(),
     validation: { checkedAt: '', failures: [] },
     notes: '',
     artifactLink: '',

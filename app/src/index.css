@@ -524,6 +524,26 @@ p {
   margin-top: 0.35rem;
 }
 
+.subnet-group + .subnet-group {
+  margin-top: 1.15rem;
+}
+
+.subnet-line {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(8rem, 1fr) auto;
+  gap: 0.65rem 1rem;
+  align-items: end;
+  margin-bottom: 0.65rem;
+}
+
+.subnet-line .btn {
+  margin-bottom: 0.05rem;
+}
+
+.subnet-add {
+  margin-top: 0.15rem;
+}
+
 .stack {
   display: flex;
   flex-direction: column;
@@ -1140,7 +1160,8 @@ table.data td.row-label {
     grid-column: span 1;
   }
 
-  .rack-line {
+  .rack-line,
+  .subnet-line {
     grid-template-columns: 1fr;
   }
 

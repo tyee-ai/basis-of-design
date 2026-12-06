@@ -16,7 +16,7 @@ from pathlib import Path
 
 import auth
 import status_server
-from site_bod_store import SiteBodError, SiteBodStore
+from site_bod_store import SiteBodError, SiteBodStore, canonical_failures
 
 
 DOCX = b"PK\x03\x04docx-bytes\x00\xff\xfe not-json"
@@ -244,8 +244,11 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(site["storage"]["vendor"], "")
         self.assertEqual(site["storage"]["currentStandardVersion"], "")
         self.assertEqual(site["coolingCapability"], "")
-        self.assertEqual(site["ipSubnet"], "")
-        self.assertEqual(site["vlan"], "")
+        self.assertEqual(site["cduTopology"], "")
+        self.assertNotIn("ipSubnet", site)
+        self.assertNotIn("vlan", site)
+        for key in ("frontEnd", "services", "storage", "backend", "management"):
+            self.assertEqual(site["subnetVlans"][key], [{"subnet": "", "vlan": ""}])
         self.assertEqual(site["northSouth"]["leafCount"], 0)
         self.assertEqual(site["hgxNodeCount"], 72)
         self.assertEqual(site["gpuCount"], 576)
@@ -542,23 +545,123 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(on_disk["racks"]["cpu"]["quantity"], "N/A")
         self.assertNotEqual(on_disk["racks"]["gpu"]["quantity"], on_disk["racks"]["cpu"]["quantity"])
 
-    def test_ip_subnet_and_vlan_persist(self) -> None:
+    def test_subnet_vlan_groups_persist(self) -> None:
         saved = self.store.upsert(
             "bod-vlan",
-            {"name": "Subnet", "ipSubnet": "10.8.0.0/24", "vlan": "120"},
+            {
+                "name": "Subnet",
+                "subnetVlans": {
+                    "frontEnd": [
+                        {"subnet": "10.8.0.0/24", "vlan": "120"},
+                        {"subnet": "10.8.1.0/24", "vlan": "121"},
+                    ],
+                    "storage": [{"subnet": "10.9.0.0/24", "vlan": "200"}],
+                    "management": [
+                        {"subnet": "", "vlan": ""},
+                        {"subnet": "10.4.0.0/24", "vlan": "40"},
+                    ],
+                },
+            },
             artifact=None,
             rack=None,
         )
         site = saved["siteBod"]
-        self.assertEqual(site["ipSubnet"], "10.8.0.0/24")
-        self.assertEqual(site["vlan"], "120")
+        plan = site["subnetVlans"]
+        self.assertEqual(
+            plan["frontEnd"],
+            [
+                {"subnet": "10.8.0.0/24", "vlan": "120"},
+                {"subnet": "10.8.1.0/24", "vlan": "121"},
+            ],
+        )
+        self.assertEqual(plan["services"], [{"subnet": "", "vlan": ""}])
+        self.assertEqual(plan["storage"], [{"subnet": "10.9.0.0/24", "vlan": "200"}])
+        self.assertEqual(plan["backend"], [{"subnet": "", "vlan": ""}])
+        self.assertEqual(
+            plan["management"],
+            [
+                {"subnet": "", "vlan": ""},
+                {"subnet": "10.4.0.0/24", "vlan": "40"},
+            ],
+        )
+        self.assertNotIn("ipSubnet", site)
+        self.assertNotIn("vlan", site)
         on_disk = json.loads(
             (Path(self.tmp.name) / "site-bods" / "bod-vlan" / "record.json").read_text(
                 encoding="utf-8"
             )
         )
-        self.assertEqual(on_disk["ipSubnet"], "10.8.0.0/24")
-        self.assertEqual(on_disk["vlan"], "120")
+        self.assertEqual(on_disk["subnetVlans"]["frontEnd"][1]["vlan"], "121")
+        self.assertEqual(on_disk["subnetVlans"]["storage"][0]["subnet"], "10.9.0.0/24")
+        self.assertNotIn("ipSubnet", on_disk)
+
+    def test_legacy_subnet_pair_opens_on_front_end(self) -> None:
+        saved = self.store.upsert(
+            "bod-legacy-subnet",
+            {"name": "Old pair", "ipSubnet": "10.1.0.0/24", "vlan": "40"},
+            artifact=None,
+            rack=None,
+        )
+        plan = saved["siteBod"]["subnetVlans"]
+        self.assertEqual(plan["frontEnd"], [{"subnet": "10.1.0.0/24", "vlan": "40"}])
+        self.assertEqual(plan["services"], [{"subnet": "", "vlan": ""}])
+        self.assertEqual(plan["backend"], [{"subnet": "", "vlan": ""}])
+        self.assertNotIn("ipSubnet", saved["siteBod"])
+        self.assertNotIn("vlan", saved["siteBod"])
+
+    def test_new_site_cdu_stays_empty(self) -> None:
+        saved = self.store.upsert(
+            "bod-cdu-empty",
+            {"name": "No CDU", "cduTopology": ""},
+            artifact=None,
+            rack=None,
+        )
+        self.assertEqual(saved["siteBod"]["cduTopology"], "")
+        on_disk = json.loads(
+            (Path(self.tmp.name) / "site-bods" / "bod-cdu-empty" / "record.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        self.assertEqual(on_disk["cduTopology"], "")
+        kept = self.store.upsert(
+            "bod-cdu-set",
+            {"name": "CDU set", "cduTopology": "end-of-row"},
+            artifact=None,
+            rack=None,
+        )
+        self.assertEqual(kept["siteBod"]["cduTopology"], "end-of-row")
+
+    def test_gpu_count_requires_known_family(self) -> None:
+        base = {
+            "siteCode": "YVR",
+            "location": "YVR",
+            "gpuFamily": "Other",
+            "gpuRail": "HGX / NVL8 rack server",
+            "powerBudgetMw": 1,
+            "sla": "99.9%",
+            "suCount": 1,
+            "suBaselineOverride": "custom",
+            "gpuCount": 64,
+            "coolingMode": "air",
+            "cduTopology": "",
+            "northSouth": {"leafCount": 1},
+            "eastWest": {"leafCount": 1},
+            "management": {"leafCount": 1},
+        }
+        details = {row["id"]: row["detail"] for row in canonical_failures(base)}
+        self.assertIn("H100", details["gpu-count"])
+        self.assertIn("Vera Rubin", details["gpu-count"])
+        matched = dict(base)
+        matched["gpuFamily"] = "B300"
+        matched_ids = {row["id"] for row in canonical_failures(matched)}
+        self.assertNotIn("gpu-count", matched_ids)
+        missing = dict(matched)
+        missing["gpuCount"] = 0
+        missing_details = {row["id"]: row["detail"] for row in canonical_failures(missing)}
+        self.assertEqual(
+            missing_details["gpu-count"],
+            "Enter Node counts for HGX or NVL72.",
+        )
 
 
 class ApiTests(unittest.TestCase):

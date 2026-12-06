@@ -8,6 +8,7 @@ import {
 } from '../data/seed';
 import { evaluateSite } from '../lib/engineering';
 import { migrateSitePlatform } from '../lib/gpuPlatform';
+import { migrateSubnetVlans } from '../lib/subnetVlans';
 import { migrateStatus } from '../lib/revision';
 import type {
   AppStore,
@@ -165,6 +166,12 @@ function migrateValidation(raw: unknown): SiteValidation {
 
 function migrateSiteBods(siteBods: SiteBod[]): SiteBod[] {
   return siteBods.map((s) => {
+    const record = s as SiteBod & {
+      ipSubnet?: unknown;
+      vlan?: unknown;
+      subnetVlans?: unknown;
+    };
+    const { ipSubnet: legacySubnet, vlan: legacyVlan, ...rest } = record;
     const status = migrateStatus(s.status);
     const approvedBy = textField(s.approvedBy);
     const approvedAt = textField(s.approvedAt);
@@ -175,13 +182,12 @@ function migrateSiteBods(siteBods: SiteBod[]): SiteBod[] {
     )
       ? s.coolingMode
       : 'liquid';
-    const cduTopology = (
-      ['in-rack', 'end-of-row', 'perimeter', 'none (air-only)'] as const
-    ).includes(s.cduTopology)
+    const cduChoices = ['in-rack', 'end-of-row', 'perimeter', 'none (air-only)'] as const;
+    const cduTopology = (cduChoices as readonly string[]).includes(s.cduTopology)
       ? s.cduTopology
-      : 'end-of-row';
+      : '';
     return {
-      ...s,
+      ...rest,
       ...platform,
       name: textField(s.name),
       templateId: textField(s.templateId),
@@ -202,8 +208,10 @@ function migrateSiteBods(siteBods: SiteBod[]): SiteBod[] {
       suBaselineOverride: textField(s.suBaselineOverride),
       coolant: textField(s.coolant),
       notes: textField(s.notes),
-      ipSubnet: textField(s.ipSubnet),
-      vlan: textField(s.vlan),
+      subnetVlans: migrateSubnetVlans(record.subnetVlans, {
+        ipSubnet: legacySubnet,
+        vlan: legacyVlan,
+      }),
       coolingMode,
       cduTopology,
       cpu: {

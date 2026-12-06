@@ -1,4 +1,5 @@
 import { blankSiteBod } from '../data/seed';
+import { migrateSubnetVlans } from './subnetVlans';
 import { migrateSitePlatform } from './gpuPlatform';
 import { migrateStatus } from './revision';
 import type {
@@ -145,8 +146,10 @@ export function normalizeSiteBod(
     northSouth: asSwitchPlan(raw.northSouth, base.northSouth),
     eastWest: asSwitchPlan(raw.eastWest, base.eastWest),
     management: asSwitchPlan(raw.management, base.management),
-    ipSubnet: asString(raw.ipSubnet, ''),
-    vlan: asString(raw.vlan, ''),
+    subnetVlans: migrateSubnetVlans(raw.subnetVlans, {
+      ipSubnet: raw.ipSubnet,
+      vlan: raw.vlan,
+    }),
     cpu: asCpu(raw.cpu, base.cpu),
     storage: asStorage(raw.storage, base.storage),
     coolingMode: pickEnum(raw.coolingMode, COOLING_MODES, base.coolingMode),

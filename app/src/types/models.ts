@@ -24,6 +24,25 @@ export type CoolingCapability = 'liquid' | 'liquid/air' | 'air' | '';
 /** Rack-line count. `N/A` is stored apart from zero. */
 export type RackQuantity = number | 'N/A';
 
+/** One IP subnet and VLAN on a group line. */
+export interface SubnetVlanLine {
+  subnet: string;
+  vlan: string;
+}
+
+/** Groups on the IP Subnet and VLAN panel. Each holds one or more lines. */
+export const SUBNET_VLAN_GROUPS = [
+  { key: 'frontEnd', label: 'Front End' },
+  { key: 'services', label: 'Services' },
+  { key: 'storage', label: 'Storage' },
+  { key: 'backend', label: 'Backend' },
+  { key: 'management', label: 'Management' },
+] as const;
+
+export type SubnetVlanGroupKey = (typeof SUBNET_VLAN_GROUPS)[number]['key'];
+
+export type SubnetVlanPlan = Record<SubnetVlanGroupKey, SubnetVlanLine[]>;
+
 export interface RackLine {
   quantity: RackQuantity;
   standard: RackStandard;
@@ -42,7 +61,8 @@ export interface SiteRackPlan {
 
 export type CoolingMode = 'liquid' | 'air' | 'hybrid' | 'rdhx';
 
-export type CduTopology = 'in-rack' | 'end-of-row' | 'perimeter' | 'none (air-only)';
+/** Empty until a site chooses one. Standards may still store a project default. */
+export type CduTopology = '' | 'in-rack' | 'end-of-row' | 'perimeter' | 'none (air-only)';
 
 /** Top or bottom connection / feed. Empty until the project sets it. */
 export type FeedSide = 'top' | 'bottom' | '';
@@ -302,10 +322,11 @@ export interface SiteBod {
   sla: string;
   /** Management plane switches. Same shape as North-South and East-West. */
   management: NetworkSwitchPlan;
-  /** IP subnet entered under Network switches. Empty on older records. */
-  ipSubnet: string;
-  /** VLAN entered with the IP subnet. Empty on older records. */
-  vlan: string;
+  /**
+   * IP subnet and VLAN lines for Front End, Services, Storage, Backend,
+   * and Management. Each group has at least one line.
+   */
+  subnetVlans: SubnetVlanPlan;
   /** Rule failures at last save. Empty array when the saved record passed. */
   validation: SiteValidation;
   /**
