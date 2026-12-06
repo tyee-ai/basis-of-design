@@ -641,56 +641,62 @@ export function evaluateSite(
     ),
   );
 
+  const airCooling = mode === 'air';
   const coolingProblems: string[] = [];
+  const liquidCoolingStates: FieldState[] = airCooling
+    ? []
+    : [
+        keep(
+          coolantState,
+          coolingProblems,
+          'Coolant is required for liquid, hybrid, and RDHX.',
+        ),
+        keep(
+          cduState,
+          coolingProblems,
+          !cduValue
+            ? 'Select a CDU topology.'
+            : needsFluid(mode) && cduValue === 'none (air-only)'
+              ? 'CDU topology is required for liquid, hybrid, and RDHX.'
+              : 'CDU topology does not match the standard.',
+        ),
+        keep(textState(site.cduRedundancy), coolingProblems, 'CDU redundancy is required.'),
+        keep(temperatureState(site.coolantInletC), coolingProblems, 'Coolant inlet temperature is required.'),
+        keep(
+          temperatureState(site.coolantReturnMaxC),
+          coolingProblems,
+          'Coolant return maximum is required.',
+        ),
+        keep(textState(site.cduConnectorValveType), coolingProblems, 'CDU connector / valve type is required.'),
+        keep(textState(site.cduHoseLength), coolingProblems, 'CDU hose length is required.'),
+        keep(textState(site.cduHoseDiameter), coolingProblems, 'CDU hose diameter is required.'),
+        keep(
+          choiceState(site.cduConnection, ['top', 'bottom']),
+          coolingProblems,
+          'CDU connection must be top or bottom.',
+        ),
+        keep(textState(site.inRackCduVendors), coolingProblems, 'In-rack CDU vendors are required.'),
+        keep(textState(site.endOfRowCduVendors), coolingProblems, 'End-of-row CDU vendors are required.'),
+        keep(textState(site.rdhxVendor), coolingProblems, 'RDHX vendor is required.'),
+        keep(textState(site.rdhxConnectorType), coolingProblems, 'RDHX connector type is required.'),
+        keep(
+          choiceState(site.rdhxLiquidFeed, ['top', 'bottom']),
+          coolingProblems,
+          'RDHX liquid feed must be top or bottom.',
+        ),
+        keep(
+          choiceState(site.rdhxPowerFeed, ['top', 'bottom']),
+          coolingProblems,
+          'RDHX power feed must be top or bottom.',
+        ),
+      ];
   const coolingStates = [
     keep(
       choiceState(mode, COOLING_MODES),
       coolingProblems,
       'Cooling mode must be liquid, air, hybrid, or RDHX.',
     ),
-    keep(
-      coolantState,
-      coolingProblems,
-      'Coolant is required for liquid, hybrid, and RDHX.',
-    ),
-    keep(
-      cduState,
-      coolingProblems,
-      !cduValue
-        ? 'Select a CDU topology.'
-        : needsFluid(mode) && cduValue === 'none (air-only)'
-          ? 'CDU topology is required for liquid, hybrid, and RDHX.'
-          : 'CDU topology does not match the standard.',
-    ),
-    keep(textState(site.cduRedundancy), coolingProblems, 'CDU redundancy is required.'),
-    keep(temperatureState(site.coolantInletC), coolingProblems, 'Coolant inlet temperature is required.'),
-    keep(
-      temperatureState(site.coolantReturnMaxC),
-      coolingProblems,
-      'Coolant return maximum is required.',
-    ),
-    keep(textState(site.cduConnectorValveType), coolingProblems, 'CDU connector / valve type is required.'),
-    keep(textState(site.cduHoseLength), coolingProblems, 'CDU hose length is required.'),
-    keep(textState(site.cduHoseDiameter), coolingProblems, 'CDU hose diameter is required.'),
-    keep(
-      choiceState(site.cduConnection, ['top', 'bottom']),
-      coolingProblems,
-      'CDU connection must be top or bottom.',
-    ),
-    keep(textState(site.inRackCduVendors), coolingProblems, 'In-rack CDU vendors are required.'),
-    keep(textState(site.endOfRowCduVendors), coolingProblems, 'End-of-row CDU vendors are required.'),
-    keep(textState(site.rdhxVendor), coolingProblems, 'RDHX vendor is required.'),
-    keep(textState(site.rdhxConnectorType), coolingProblems, 'RDHX connector type is required.'),
-    keep(
-      choiceState(site.rdhxLiquidFeed, ['top', 'bottom']),
-      coolingProblems,
-      'RDHX liquid feed must be top or bottom.',
-    ),
-    keep(
-      choiceState(site.rdhxPowerFeed, ['top', 'bottom']),
-      coolingProblems,
-      'RDHX power feed must be top or bottom.',
-    ),
+    ...liquidCoolingStates,
     keep(textState(site.airInletTemperature), coolingProblems, 'Air inlet temperature is required.'),
     keep(textState(site.airCfmRequirements), coolingProblems, 'Air CFM requirements are required.'),
   ];
@@ -790,7 +796,11 @@ export function evaluateSite(
       'cooling',
       'Cooling - Site Implementation',
       coolingStates,
-      [mode, text(site.coolant).trim(), cduValue].filter(Boolean).join(' · '),
+      airCooling
+        ? [mode, text(site.airInletTemperature).trim(), text(site.airCfmRequirements).trim()]
+            .filter(Boolean)
+            .join(' · ')
+        : [mode, text(site.coolant).trim(), cduValue].filter(Boolean).join(' · '),
       coolingProblems,
     ),
   ];

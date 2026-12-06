@@ -970,7 +970,8 @@ def canonical_failures(record: dict) -> list[dict]:
         )
         _section(failures, "racks", "Racks", rack_states, rack_problems)
 
-    coolant_state = "valid" if mode == "air" else _text_state(record.get("coolant"))
+    air_cooling = mode == "air"
+    coolant_state = "valid" if air_cooling else _text_state(record.get("coolant"))
     cdu_state = _cdu_state(mode, cdu)
     if not cdu.strip():
         cdu_message = "Select a CDU topology."
@@ -979,75 +980,91 @@ def canonical_failures(record: dict) -> list[dict]:
     else:
         cdu_message = "CDU topology does not match the standard."
     cooling_problems: list[str] = []
-    _section(
-        failures,
-        "cooling",
-        "Cooling - Site Implementation",
+    cooling_states = [
+        _keep(
+            _choice_state(mode, ("liquid", "air", "hybrid", "rdhx")),
+            cooling_problems,
+            "Cooling mode must be liquid, air, hybrid, or RDHX.",
+        ),
+    ]
+    if not air_cooling:
+        cooling_states.extend(
+            [
+                _keep(
+                    coolant_state,
+                    cooling_problems,
+                    "Coolant is required for liquid, hybrid, and RDHX.",
+                ),
+                _keep(cdu_state, cooling_problems, cdu_message),
+                _keep(
+                    _text_state(record.get("cduRedundancy")),
+                    cooling_problems,
+                    "CDU redundancy is required.",
+                ),
+                _keep(
+                    _temperature_state(record.get("coolantInletC")),
+                    cooling_problems,
+                    "Coolant inlet temperature is required.",
+                ),
+                _keep(
+                    _temperature_state(record.get("coolantReturnMaxC")),
+                    cooling_problems,
+                    "Coolant return maximum is required.",
+                ),
+                _keep(
+                    _text_state(record.get("cduConnectorValveType")),
+                    cooling_problems,
+                    "CDU connector / valve type is required.",
+                ),
+                _keep(
+                    _text_state(record.get("cduHoseLength")),
+                    cooling_problems,
+                    "CDU hose length is required.",
+                ),
+                _keep(
+                    _text_state(record.get("cduHoseDiameter")),
+                    cooling_problems,
+                    "CDU hose diameter is required.",
+                ),
+                _keep(
+                    _choice_state(record.get("cduConnection"), ("top", "bottom")),
+                    cooling_problems,
+                    "CDU connection must be top or bottom.",
+                ),
+                _keep(
+                    _text_state(record.get("inRackCduVendors")),
+                    cooling_problems,
+                    "In-rack CDU vendors are required.",
+                ),
+                _keep(
+                    _text_state(record.get("endOfRowCduVendors")),
+                    cooling_problems,
+                    "End-of-row CDU vendors are required.",
+                ),
+                _keep(
+                    _text_state(record.get("rdhxVendor")),
+                    cooling_problems,
+                    "RDHX vendor is required.",
+                ),
+                _keep(
+                    _text_state(record.get("rdhxConnectorType")),
+                    cooling_problems,
+                    "RDHX connector type is required.",
+                ),
+                _keep(
+                    _choice_state(record.get("rdhxLiquidFeed"), ("top", "bottom")),
+                    cooling_problems,
+                    "RDHX liquid feed must be top or bottom.",
+                ),
+                _keep(
+                    _choice_state(record.get("rdhxPowerFeed"), ("top", "bottom")),
+                    cooling_problems,
+                    "RDHX power feed must be top or bottom.",
+                ),
+            ]
+        )
+    cooling_states.extend(
         [
-            _keep(
-                _choice_state(mode, ("liquid", "air", "hybrid", "rdhx")),
-                cooling_problems,
-                "Cooling mode must be liquid, air, hybrid, or RDHX.",
-            ),
-            _keep(
-                coolant_state,
-                cooling_problems,
-                "Coolant is required for liquid, hybrid, and RDHX.",
-            ),
-            _keep(cdu_state, cooling_problems, cdu_message),
-            _keep(_text_state(record.get("cduRedundancy")), cooling_problems, "CDU redundancy is required."),
-            _keep(
-                _temperature_state(record.get("coolantInletC")),
-                cooling_problems,
-                "Coolant inlet temperature is required.",
-            ),
-            _keep(
-                _temperature_state(record.get("coolantReturnMaxC")),
-                cooling_problems,
-                "Coolant return maximum is required.",
-            ),
-            _keep(
-                _text_state(record.get("cduConnectorValveType")),
-                cooling_problems,
-                "CDU connector / valve type is required.",
-            ),
-            _keep(_text_state(record.get("cduHoseLength")), cooling_problems, "CDU hose length is required."),
-            _keep(
-                _text_state(record.get("cduHoseDiameter")),
-                cooling_problems,
-                "CDU hose diameter is required.",
-            ),
-            _keep(
-                _choice_state(record.get("cduConnection"), ("top", "bottom")),
-                cooling_problems,
-                "CDU connection must be top or bottom.",
-            ),
-            _keep(
-                _text_state(record.get("inRackCduVendors")),
-                cooling_problems,
-                "In-rack CDU vendors are required.",
-            ),
-            _keep(
-                _text_state(record.get("endOfRowCduVendors")),
-                cooling_problems,
-                "End-of-row CDU vendors are required.",
-            ),
-            _keep(_text_state(record.get("rdhxVendor")), cooling_problems, "RDHX vendor is required."),
-            _keep(
-                _text_state(record.get("rdhxConnectorType")),
-                cooling_problems,
-                "RDHX connector type is required.",
-            ),
-            _keep(
-                _choice_state(record.get("rdhxLiquidFeed"), ("top", "bottom")),
-                cooling_problems,
-                "RDHX liquid feed must be top or bottom.",
-            ),
-            _keep(
-                _choice_state(record.get("rdhxPowerFeed"), ("top", "bottom")),
-                cooling_problems,
-                "RDHX power feed must be top or bottom.",
-            ),
             _keep(
                 _text_state(record.get("airInletTemperature")),
                 cooling_problems,
@@ -1058,7 +1075,13 @@ def canonical_failures(record: dict) -> list[dict]:
                 cooling_problems,
                 "Air CFM requirements are required.",
             ),
-        ],
+        ]
+    )
+    _section(
+        failures,
+        "cooling",
+        "Cooling - Site Implementation",
+        cooling_states,
         cooling_problems,
     )
     return failures

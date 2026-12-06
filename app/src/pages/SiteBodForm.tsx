@@ -1349,7 +1349,9 @@ function SiteBodEditor() {
         </FormPanel>
 
         <FormPanel id="panel-cooling" title="Cooling - Site Implementation">
-          <h3 className="panel-subhead">Coolant &amp; CDU</h3>
+          <h3 className="panel-subhead">
+            {form.coolingMode === 'air' ? 'Cooling mode' : 'Coolant & CDU'}
+          </h3>
           <div className="grid-3">
             <div className="field">
               <label htmlFor="cooling">Default cooling mode</label>
@@ -1368,6 +1370,8 @@ function SiteBodEditor() {
                 ))}
               </select>
             </div>
+            {form.coolingMode !== 'air' && (
+            <>
             <div className="field">
               <label htmlFor="coolant">Coolant</label>
               <input
@@ -1434,8 +1438,12 @@ function SiteBodEditor() {
                 }
               />
             </div>
+            </>
+            )}
           </div>
 
+          {form.coolingMode !== 'air' && (
+          <>
           <h3 className="panel-subhead">CDU connection</h3>
           <p className="panel-meta">
             Connector or valve type, hose length, hose diameter, and whether
@@ -1549,6 +1557,8 @@ function SiteBodEditor() {
               onChange={(rdhxPowerFeed) => set('rdhxPowerFeed', rdhxPowerFeed)}
             />
           </div>
+          </>
+          )}
 
           <h3 className="panel-subhead">Air cooling</h3>
           <div className="grid-3">
