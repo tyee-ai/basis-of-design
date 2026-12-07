@@ -5,6 +5,7 @@ import { blankSiteBod } from '../data/seed';
 import { useAppStore, useSiteSync, useStoreActions } from '../hooks/useStore';
 import { FormPanel } from '../components/FormPanel';
 import { SwitchPlanFields } from '../components/SwitchPlanFields';
+import { TransceiverFields } from '../components/TransceiverFields';
 import { Toast } from '../components/Toast';
 import {
   GPU_FAMILIES,
@@ -29,6 +30,7 @@ import {
 import { CHECK_STATUS_LABEL, evaluateSite } from '../lib/engineering';
 import { HTTP_URL_PATTERN } from '../lib/httpUrl';
 import { cloneSubnetVlanPlan, emptySubnetLine } from '../lib/subnetVlans';
+import { cloneTransceivers, migrateTransceivers } from '../lib/transceivers';
 import { formatWhen } from '../lib/revision';
 import { downloadSiteArtifact } from '../storage/siteBodApi';
 import { downloadBodDocument } from '../lib/bodDocx';
@@ -207,6 +209,7 @@ function siteFields(
     northSouth: { ...site.northSouth },
     eastWest: { ...site.eastWest },
     management: { ...site.management },
+    transceivers: cloneTransceivers(migrateTransceivers(site.transceivers)),
     subnetVlans: cloneSubnetVlanPlan(site.subnetVlans),
     cpu: { ...site.cpu },
     storage: { ...site.storage },
@@ -889,6 +892,17 @@ function SiteBodEditor() {
             title="Management"
             value={form.management}
             onChange={(management) => set('management', management)}
+          />
+        </FormPanel>
+
+        <FormPanel id="panel-transceivers" title="Transceivers">
+          <p className="panel-meta">
+            Quantities for each hop. Optic type is MMF or SMF, with no default.
+            Management network has a quantity and no optic type.
+          </p>
+          <TransceiverFields
+            value={form.transceivers}
+            onChange={(transceivers) => set('transceivers', transceivers)}
           />
         </FormPanel>
 

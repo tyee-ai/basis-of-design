@@ -1,6 +1,7 @@
 import { readSiteCoolingFields } from '../data/cooling';
 import { blankEdgeNetwork, blankNetris, blankSiteBod } from '../data/seed';
 import { migrateSubnetVlans } from './subnetVlans';
+import { migrateTransceivers } from './transceivers';
 import { migrateSitePlatform } from './gpuPlatform';
 import { httpUrlField } from './httpUrl';
 import { migrateStatus } from './revision';
@@ -191,6 +192,7 @@ export function normalizeSiteBod(
     northSouth: asSwitchPlan(raw.northSouth, base.northSouth),
     eastWest: asSwitchPlan(raw.eastWest, base.eastWest),
     management: asSwitchPlan(raw.management, base.management),
+    transceivers: migrateTransceivers(raw.transceivers),
     subnetVlans: migrateSubnetVlans(raw.subnetVlans, {
       ipSubnet: raw.ipSubnet,
       vlan: raw.vlan,

@@ -388,6 +388,32 @@ function leafState(plan: NetworkSwitchPlan | undefined): FieldState {
   return minCountState(plan ? count(plan.leafCount) : 0, 1);
 }
 
+/** Blank and zero are unset. A fraction or a negative value does not match. */
+function quantityState(value: unknown): FieldState {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value === 0) return 'empty';
+  if (!Number.isInteger(value) || value < 1) return 'invalid';
+  return 'valid';
+}
+
+function transceiverQuantity(label: string, value: unknown, problems: string[]): FieldState {
+  const state = quantityState(value);
+  return keep(
+    state,
+    problems,
+    state === 'invalid'
+      ? `${label} quantity must be a whole number of at least 1.`
+      : `${label} quantity is required.`,
+  );
+}
+
+function transceiverOptic(label: string, value: unknown, problems: string[]): FieldState {
+  return keep(
+    choiceState(value, ['MMF', 'SMF']),
+    problems,
+    `${label} optic type must be MMF or SMF.`,
+  );
+}
+
 function scopedSection(
   id: string,
   rule: string,
@@ -568,6 +594,56 @@ export function evaluateSite(
       'East-West fabric must be InfiniBand or RoCEv2.',
     ),
   );
+
+  const transceivers = site.transceivers;
+  const northSouthOptics = transceivers?.northSouth;
+  const eastWestOptics = transceivers?.eastWest;
+  const managementOptics = transceivers?.management;
+  const transceiverProblems: string[] = [];
+  const transceiverStates = [
+    transceiverQuantity(
+      'North-South host to leaf',
+      northSouthOptics?.hostToLeaf,
+      transceiverProblems,
+    ),
+    transceiverQuantity(
+      'North-South leaf to spine',
+      northSouthOptics?.leafToSpine,
+      transceiverProblems,
+    ),
+    transceiverQuantity(
+      'North-South spine to edge',
+      northSouthOptics?.spineToEdge,
+      transceiverProblems,
+    ),
+    transceiverOptic('North-South', northSouthOptics?.opticType, transceiverProblems),
+    transceiverQuantity(
+      'East-West host to leaf',
+      eastWestOptics?.hostToLeaf,
+      transceiverProblems,
+    ),
+    transceiverQuantity(
+      'East-West leaf to spine',
+      eastWestOptics?.leafToSpine,
+      transceiverProblems,
+    ),
+    transceiverQuantity(
+      'East-West spine to superspine',
+      eastWestOptics?.spineToSuperspine,
+      transceiverProblems,
+    ),
+    transceiverOptic('East-West', eastWestOptics?.opticType, transceiverProblems),
+    transceiverQuantity(
+      'Management switch to management aggregation',
+      managementOptics?.switchToAggregation,
+      transceiverProblems,
+    ),
+  ];
+  const transceiverPass = [
+    `North-South ${count(northSouthOptics?.hostToLeaf)}/${count(northSouthOptics?.leafToSpine)}/${count(northSouthOptics?.spineToEdge)} ${text(northSouthOptics?.opticType)}`,
+    `East-West ${count(eastWestOptics?.hostToLeaf)}/${count(eastWestOptics?.leafToSpine)}/${count(eastWestOptics?.spineToSuperspine)} ${text(eastWestOptics?.opticType)}`,
+    `Management ${count(managementOptics?.switchToAggregation)}`,
+  ].join(' · ');
 
   const subnetProblems: string[] = [];
   const subnetStates = SUBNET_VLAN_GROUPS.map((group) => {
@@ -752,6 +828,13 @@ export function evaluateSite(
       switchStates,
       `North-South ${design.nsLeaf} · East-West ${text(site.eastWestFabric).trim()} ${design.ewLeaf} · Management ${design.mgmtLeaf}`,
       switchProblems,
+    ),
+    sectionCheck(
+      'transceivers',
+      'Transceivers',
+      transceiverStates,
+      transceiverPass,
+      transceiverProblems,
     ),
     sectionCheck(
       'ip-subnet-vlan',

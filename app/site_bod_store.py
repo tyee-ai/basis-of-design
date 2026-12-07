@@ -479,6 +479,56 @@ def _min_count_state(value: object, minimum: int) -> str:
     return "valid"
 
 
+def _quantity_state(value: object) -> str:
+    """Blank and zero are unset. A fraction or a negative value does not match."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value == 0:
+        return "empty"
+    if value < 1 or int(value) != value:
+        return "invalid"
+    return "valid"
+
+
+def _quantity_value(value: object):
+    """Keep a stored quantity. Missing values stay empty instead of becoming zero."""
+    if value is None or value == "":
+        return None
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    return value
+
+
+def _optic_value(value: object) -> str:
+    if value in ("MMF", "SMF"):
+        return str(value)
+    return ""
+
+
+def _ensure_transceivers(out: dict) -> None:
+    raw = out.get("transceivers") if isinstance(out.get("transceivers"), dict) else {}
+    north = raw.get("northSouth") if isinstance(raw.get("northSouth"), dict) else {}
+    east = raw.get("eastWest") if isinstance(raw.get("eastWest"), dict) else {}
+    management = raw.get("management") if isinstance(raw.get("management"), dict) else {}
+    out["transceivers"] = {
+        "northSouth": {
+            "hostToLeaf": _quantity_value(north.get("hostToLeaf")),
+            "leafToSpine": _quantity_value(north.get("leafToSpine")),
+            "spineToEdge": _quantity_value(north.get("spineToEdge")),
+            "opticType": _optic_value(north.get("opticType")),
+        },
+        "eastWest": {
+            "hostToLeaf": _quantity_value(east.get("hostToLeaf")),
+            "leafToSpine": _quantity_value(east.get("leafToSpine")),
+            "spineToSuperspine": _quantity_value(east.get("spineToSuperspine")),
+            "opticType": _optic_value(east.get("opticType")),
+        },
+        "management": {
+            "switchToAggregation": _quantity_value(management.get("switchToAggregation")),
+        },
+    }
+
+
 def _positive_state(value: object) -> str:
     if isinstance(value, bool) or not isinstance(value, (int, float)) or value == 0:
         return "empty"
@@ -807,6 +857,51 @@ def canonical_failures(record: dict) -> list[dict]:
         ),
     ]
     _section(failures, "network-switches", "Network switches", switch_states, switch_problems)
+
+    transceivers = record.get("transceivers") if isinstance(record.get("transceivers"), dict) else {}
+    north = transceivers.get("northSouth") if isinstance(transceivers.get("northSouth"), dict) else {}
+    east = transceivers.get("eastWest") if isinstance(transceivers.get("eastWest"), dict) else {}
+    management_optics = (
+        transceivers.get("management") if isinstance(transceivers.get("management"), dict) else {}
+    )
+    transceiver_problems: list[str] = []
+
+    def quantity_check(label: str, value: object) -> str:
+        state = _quantity_state(value)
+        message = (
+            f"{label} quantity must be a whole number of at least 1."
+            if state == "invalid"
+            else f"{label} quantity is required."
+        )
+        return _keep(state, transceiver_problems, message)
+
+    def optic_check(label: str, value: object) -> str:
+        return _keep(
+            _choice_state(value, ("MMF", "SMF")),
+            transceiver_problems,
+            f"{label} optic type must be MMF or SMF.",
+        )
+
+    _section(
+        failures,
+        "transceivers",
+        "Transceivers",
+        [
+            quantity_check("North-South host to leaf", north.get("hostToLeaf")),
+            quantity_check("North-South leaf to spine", north.get("leafToSpine")),
+            quantity_check("North-South spine to edge", north.get("spineToEdge")),
+            optic_check("North-South", north.get("opticType")),
+            quantity_check("East-West host to leaf", east.get("hostToLeaf")),
+            quantity_check("East-West leaf to spine", east.get("leafToSpine")),
+            quantity_check("East-West spine to superspine", east.get("spineToSuperspine")),
+            optic_check("East-West", east.get("opticType")),
+            quantity_check(
+                "Management switch to management aggregation",
+                management_optics.get("switchToAggregation"),
+            ),
+        ],
+        transceiver_problems,
+    )
 
     subnets = record.get("subnetVlans") if isinstance(record.get("subnetVlans"), dict) else {}
     subnet_labels = (
@@ -1545,6 +1640,7 @@ def _ensure_shape(out: dict) -> None:
         out["cduTopology"] = ""
     _ensure_cooling_site(out)
     _migrate_subnet_vlans(out)
+    _ensure_transceivers(out)
 
 
 def _normalize_site(record: dict) -> dict:

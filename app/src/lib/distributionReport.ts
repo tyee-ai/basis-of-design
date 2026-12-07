@@ -75,6 +75,7 @@ const KNOWN_SITE_KEYS = new Set([
   'issuedAt',
   'sla',
   'management',
+  'transceivers',
   'subnetVlans',
   'validation',
   'notes',
@@ -172,6 +173,36 @@ function switchPart(heading: string, plan: NetworkSwitchPlan, fabric?: string): 
   addText(fields, 'Switch type', plan?.type);
   addText(fields, 'Notes', plan?.notes);
   return fieldsPart(heading, fields);
+}
+
+function addQuantity(fields: ReportField[], label: string, value: unknown) {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    fields.push({ label, value: String(value) });
+  }
+}
+
+/** Transceivers are listed for every site. Quantities that were not entered are left out. */
+function transceiverParts(site: SiteBod): ReportPart[] {
+  const plan = site.transceivers;
+  const northSouth: ReportField[] = [];
+  addQuantity(northSouth, 'Quantity host to leaf', plan?.northSouth?.hostToLeaf);
+  addQuantity(northSouth, 'Quantity leaf to spine', plan?.northSouth?.leafToSpine);
+  addQuantity(northSouth, 'Quantity spine to edge', plan?.northSouth?.spineToEdge);
+  addText(northSouth, 'Optic type', plan?.northSouth?.opticType);
+  const eastWest: ReportField[] = [];
+  addQuantity(eastWest, 'Quantity host to leaf', plan?.eastWest?.hostToLeaf);
+  addQuantity(eastWest, 'Quantity leaf to spine', plan?.eastWest?.leafToSpine);
+  addQuantity(eastWest, 'Quantity spine to superspine', plan?.eastWest?.spineToSuperspine);
+  addText(eastWest, 'Optic type', plan?.eastWest?.opticType);
+  const management: ReportField[] = [];
+  addQuantity(
+    management,
+    'Quantity management switch to management aggregation',
+    plan?.management?.switchToAggregation,
+  );
+  return [fieldsPart('North-South', northSouth), fieldsPart('East-West', eastWest), fieldsPart('Management network', management)].filter(
+    (part): part is ReportPart => part != null,
+  );
 }
 
 function subnetPart(heading: string, lines: SubnetVlanLine[] | undefined): ReportPart | null {
@@ -350,6 +381,8 @@ export function buildDistributionReport(
     switchPart('East-West', site.eastWest, site.eastWestFabric),
     switchPart('Management', site.management),
   ]);
+
+  sections.push({ heading: 'Transceivers', parts: transceiverParts(site) });
 
   pushSection(
     sections,
