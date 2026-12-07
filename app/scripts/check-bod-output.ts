@@ -3,6 +3,7 @@ import { writeFileSync } from 'node:fs';
 import { blankSiteBod, emptyRackMatrix } from '../src/data/seed';
 import { bodDocumentBytes } from '../src/lib/bodDocx';
 import { bodBlockText, buildBodDocument, tableValue } from '../src/lib/bodOutput';
+import { buildDistributionReport, distributionReportHtml } from '../src/lib/distributionReport';
 import type { RackTypeMatrix, SiteBod } from '../src/types/models';
 
 function assert(condition: unknown, message: string): asserts condition {
@@ -48,6 +49,21 @@ const filled = saved({
   gpuCountKept: false,
   suCount: 2,
   eastWestFabric: 'InfiniBand',
+  transceivers: {
+    northSouth: {
+      hostToLeaf: 24,
+      leafToSpine: 12,
+      spineToEdge: 4,
+      opticType: 'MMF',
+    },
+    eastWest: {
+      hostToLeaf: 48,
+      leafToSpine: 16,
+      spineToSuperspine: 8,
+      opticType: 'SMF',
+    },
+    management: { switchToAggregation: 6 },
+  },
   status: 'issued',
   issuedAt: '2026-12-07T18:00:00.000Z',
 });
@@ -96,6 +112,15 @@ eq(tableValue(doc, 'Coolant'), 'PG25', 'coolant');
 eq(tableValue(doc, 'Coolant inlet / return band'), '20 °C inlet · return ≤ 50 °C', 'temps');
 eq(tableValue(doc, 'Feed orientation'), 'Bottom', 'feed');
 eq(tableValue(doc, 'E-W technology'), 'InfiniBand', 'fabric');
+eq(tableValue(doc, 'North-South quantity host to leaf'), '24', 'ns host to leaf');
+eq(tableValue(doc, 'North-South optic type'), 'MMF', 'ns optic');
+eq(tableValue(doc, 'East-West quantity spine to superspine'), '8', 'ew spine to superspine');
+eq(tableValue(doc, 'East-West optic type'), 'SMF', 'ew optic');
+eq(
+  tableValue(doc, 'Management network quantity management switch to management aggregation'),
+  '6',
+  'management transceivers',
+);
 eq(tableValue(doc, 'Service voltage'), '480 V', 'service voltage');
 eq(tableValue(doc, 'Voltage'), '480 V', 'hall voltage');
 eq(tableValue(doc, 'Operational peak basis'), '81% of nameplate', 'peak basis');
@@ -203,6 +228,48 @@ assert(!quantityLine.includes('144'), 'empty quantity does not invent a GPU coun
 assert(quantityLine.includes('Quantity: .') || quantityLine.includes('Quantity: 0 SUs'), 'blank or stored zero quantity');
 assert(emptyText.includes('1. Platform identity'), 'empty site still has the outline');
 assert(emptyText.includes('Appendix — Planning numbers and caveats'), 'empty site still has the appendix');
+assert(emptyText.includes('6.2 Transceivers'), 'empty site still has transceivers');
+eq(tableValue(emptyDoc, 'North-South quantity host to leaf'), '', 'blank ns quantity');
+eq(tableValue(emptyDoc, 'North-South optic type'), '', 'blank ns optic');
+eq(tableValue(emptyDoc, 'East-West quantity spine to superspine'), '', 'blank ew quantity');
+eq(tableValue(emptyDoc, 'East-West optic type'), '', 'blank ew optic');
+eq(
+  tableValue(emptyDoc, 'Management network quantity management switch to management aggregation'),
+  '',
+  'blank management quantity',
+);
+
+const emptyReport = buildDistributionReport(empty);
+const emptyTransceivers = emptyReport.sections.find((section) => section.heading === 'Transceivers');
+assert(emptyTransceivers, 'distribution lists Transceivers for an empty site');
+assert(emptyTransceivers.parts.length === 0, 'empty transceiver quantities are omitted');
+const emptyChecks = emptyReport.sections.find((section) => section.heading === 'Engineering checks');
+assert(emptyChecks && emptyChecks.parts[0]?.kind === 'table', 'engineering checks stay on the report');
+if (emptyChecks && emptyChecks.parts[0]?.kind === 'table') {
+  const rules = emptyChecks.parts[0].rows.map((row) => row[0]);
+  assert(rules.includes('Transceivers'), 'transceiver check line');
+  assert(rules.includes('IP Subnet and VLAN'), 'subnet check line stays');
+}
+const partial = saved({ id: 'bod-xcvr' });
+partial.transceivers = {
+  northSouth: { hostToLeaf: 12, leafToSpine: null, spineToEdge: null, opticType: 'MMF' },
+  eastWest: { hostToLeaf: null, leafToSpine: null, spineToSuperspine: null, opticType: '' },
+  management: { switchToAggregation: null },
+};
+const partialHtml = distributionReportHtml(buildDistributionReport(partial));
+assert(partialHtml.includes('<h2>Transceivers</h2>'), 'partial report lists Transceivers');
+assert(partialHtml.includes('Quantity host to leaf'), 'entered quantity is listed');
+assert(partialHtml.includes('>12<'), 'entered quantity value');
+assert(partialHtml.includes('>MMF<'), 'entered optic type');
+assert(!partialHtml.includes('Quantity leaf to spine'), 'empty leaf to spine quantity is omitted');
+assert(!partialHtml.includes('Quantity spine to edge'), 'empty spine to edge quantity is omitted');
+assert(!partialHtml.includes('Quantity spine to superspine'), 'empty superspine quantity is omitted');
+assert(
+  !partialHtml.includes('Quantity management switch to management aggregation'),
+  'empty management quantity is omitted',
+);
+assert(partialHtml.includes('<h2>Engineering checks</h2>'), 'engineering checks remain');
+assert(partialHtml.includes('IP Subnet and VLAN'), 'subnet check remains');
 
 const scale = saved({
   id: 'bod-scale',

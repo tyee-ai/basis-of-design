@@ -13,6 +13,7 @@ import { evaluateSite } from '../lib/engineering';
 import { migrateSitePlatform } from '../lib/gpuPlatform';
 import { httpUrlField } from '../lib/httpUrl';
 import { migrateSubnetVlans } from '../lib/subnetVlans';
+import { migrateTransceivers } from '../lib/transceivers';
 import { migrateStatus } from '../lib/revision';
 import type {
   AppStore,
@@ -304,6 +305,7 @@ function migrateSiteBods(siteBods: SiteBod[]): SiteBod[] {
       northSouth: migrateSwitchPlan(s.northSouth),
       eastWest: migrateSwitchPlan(s.eastWest),
       management: migrateSwitchPlan(s.management),
+      transceivers: migrateTransceivers(s.transceivers),
       status: approved ? 'approved' : status === 'approved' ? 'issued' : status,
       approvedBy: approved ? approvedBy : approvedBy,
       approvedAt: approved ? approvedAt : '',

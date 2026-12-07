@@ -1,5 +1,6 @@
 import { emptyRackPlan, HGX_SITE_RAIL } from '../lib/gpuPlatform';
 import { emptySubnetVlanPlan } from '../lib/subnetVlans';
+import { emptyTransceivers } from '../lib/transceivers';
 import { defaultCatalog } from './catalog';
 import { emptySiteCoolingFields } from './cooling';
 import type {
@@ -287,6 +288,7 @@ export function blankSiteBod(templateId: string): Omit<SiteBod, 'id' | 'createdA
     issuedAt: '',
     sla: '',
     management: blankNetworkSwitchPlan(),
+    transceivers: emptyTransceivers(),
     subnetVlans: emptySubnetVlanPlan(),
     validation: { checkedAt: '', failures: [] },
     notes: '',

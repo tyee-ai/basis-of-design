@@ -271,6 +271,41 @@ export interface BodTemplate {
   seeded?: boolean;
 }
 
+/** Optic type on a North-South or East-West transceiver plane. Empty until chosen. */
+export const OPTIC_TYPES = ['MMF', 'SMF'] as const;
+export type OpticType = (typeof OPTIC_TYPES)[number] | '';
+
+/** North-South transceiver quantities. Null until this site enters one. */
+export interface NorthSouthTransceivers {
+  hostToLeaf: number | null;
+  leafToSpine: number | null;
+  spineToEdge: number | null;
+  opticType: OpticType;
+}
+
+/** East-West transceiver quantities. Null until this site enters one. */
+export interface EastWestTransceivers {
+  hostToLeaf: number | null;
+  leafToSpine: number | null;
+  spineToSuperspine: number | null;
+  opticType: OpticType;
+}
+
+/** Management-network transceiver quantity. No optic type. Null until entered. */
+export interface ManagementTransceivers {
+  switchToAggregation: number | null;
+}
+
+/**
+ * Transceivers for this site. Older records leave every quantity empty and
+ * both optic types unselected.
+ */
+export interface TransceiverPlan {
+  northSouth: NorthSouthTransceivers;
+  eastWest: EastWestTransceivers;
+  management: ManagementTransceivers;
+}
+
 /** Per-plane switch counts by fabric role (leaf / spine / super spine). */
 export interface NetworkSwitchPlan {
   leafCount: number;
@@ -434,6 +469,11 @@ export interface SiteBod extends SiteCoolingImplementation {
   sla: string;
   /** Management plane switches. Same shape as North-South and East-West. */
   management: NetworkSwitchPlan;
+  /**
+   * Transceiver quantities and optic type. Older records open empty.
+   * Management network has a quantity and no optic type.
+   */
+  transceivers: TransceiverPlan;
   /**
    * IP subnet and VLAN lines for Front End, Services, Storage, Backend,
    * and Management. Each group has at least one line.

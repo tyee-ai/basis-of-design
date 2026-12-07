@@ -737,6 +737,34 @@ function rackBlocks(site: SiteBod, rack: RackTypeMatrix | undefined, counts: Ins
   ];
 }
 
+function transceiverBlocks(site: SiteBod): BodBlock[] {
+  const plan = site.transceivers;
+  const northSouth = plan?.northSouth;
+  const eastWest = plan?.eastWest;
+  const management = plan?.management;
+  return [
+    heading(2, '6.2 Transceivers'),
+    para(
+      'North-South, East-West, and management-network transceiver quantities for this site. Optic type is MMF or SMF. A blank cell is not stored on the record.',
+    ),
+    table([
+      pair('Field', 'This site'),
+      pair('North-South quantity host to leaf', storedNumber(northSouth?.hostToLeaf)),
+      pair('North-South quantity leaf to spine', storedNumber(northSouth?.leafToSpine)),
+      pair('North-South quantity spine to edge', storedNumber(northSouth?.spineToEdge)),
+      pair('North-South optic type', text(northSouth?.opticType)),
+      pair('East-West quantity host to leaf', storedNumber(eastWest?.hostToLeaf)),
+      pair('East-West quantity leaf to spine', storedNumber(eastWest?.leafToSpine)),
+      pair('East-West quantity spine to superspine', storedNumber(eastWest?.spineToSuperspine)),
+      pair('East-West optic type', text(eastWest?.opticType)),
+      pair(
+        'Management network quantity management switch to management aggregation',
+        storedNumber(management?.switchToAggregation),
+      ),
+    ]),
+  ];
+}
+
 function middleBlocks(site: SiteBod): BodBlock[] {
   const fabric = text(site.eastWestFabric);
   return [
@@ -794,6 +822,7 @@ function middleBlocks(site: SiteBod): BodBlock[] {
       pair('Storage attachment', '{{STOR_ATT}}'),
       pair('Lossless domain', '{{EW_QOS}} {{QOS}}'),
     ]),
+    ...transceiverBlocks(site),
     heading(1, '7. Checklist'),
     table([
       [cell('Check'), cell('Evidence'), cell('Status')],

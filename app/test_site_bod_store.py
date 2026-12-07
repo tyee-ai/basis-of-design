@@ -192,6 +192,21 @@ class StoreTests(unittest.TestCase):
             "northSouth": {"leafCount": 2},
             "eastWest": {"leafCount": 2},
             "management": {"leafCount": 1},
+            "transceivers": {
+                "northSouth": {
+                    "hostToLeaf": 8,
+                    "leafToSpine": 4,
+                    "spineToEdge": 2,
+                    "opticType": "MMF",
+                },
+                "eastWest": {
+                    "hostToLeaf": 16,
+                    "leafToSpine": 8,
+                    "spineToSuperspine": 4,
+                    "opticType": "SMF",
+                },
+                "management": {"switchToAggregation": 2},
+            },
             "subnetVlans": {
                 "frontEnd": subnet_line,
                 "services": [{"subnet": "10.2.0.0/24", "vlan": "200"}],
@@ -1067,6 +1082,93 @@ class StoreTests(unittest.TestCase):
         self.assertNotIn("ipSubnet", saved["siteBod"])
         self.assertNotIn("vlan", saved["siteBod"])
 
+    def test_transceivers_persist_and_older_records_open_empty(self) -> None:
+        saved = self.store.upsert(
+            "bod-xcvr",
+            {
+                "name": "Optics",
+                "status": "draft",
+                "transceivers": {
+                    "northSouth": {"hostToLeaf": 12, "opticType": "MMF"},
+                },
+            },
+            artifact=None,
+            rack=None,
+        )
+        site = saved["siteBod"]
+        self.assertEqual(site["status"], "draft")
+        north = site["transceivers"]["northSouth"]
+        self.assertEqual(north["hostToLeaf"], 12)
+        self.assertIsNone(north["leafToSpine"])
+        self.assertIsNone(north["spineToEdge"])
+        self.assertEqual(north["opticType"], "MMF")
+        self.assertIsNone(site["transceivers"]["eastWest"]["hostToLeaf"])
+        self.assertIsNone(site["transceivers"]["eastWest"]["spineToSuperspine"])
+        self.assertEqual(site["transceivers"]["eastWest"]["opticType"], "")
+        self.assertIsNone(site["transceivers"]["management"]["switchToAggregation"])
+        self.assertNotIn("opticType", site["transceivers"]["management"])
+        on_disk = json.loads(
+            (Path(self.tmp.name) / "site-bods" / "bod-xcvr" / "record.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        self.assertEqual(on_disk["transceivers"]["northSouth"]["hostToLeaf"], 12)
+        self.assertIsNone(on_disk["transceivers"]["northSouth"]["leafToSpine"])
+        self.assertEqual(on_disk["transceivers"]["northSouth"]["opticType"], "MMF")
+        details = {row["id"]: row["detail"] for row in canonical_failures(site)}
+        self.assertIn("leaf to spine", details["transceivers"])
+        self.assertIn("East-West optic type must be MMF or SMF.", details["transceivers"])
+        self.assertNotEqual(details["transceivers"], "Nothing is entered in this section.")
+
+        self.store.upsert(
+            "bod-xcvr-old",
+            {"name": "Older optics"},
+            artifact=None,
+            rack=None,
+        )
+        record_path = Path(self.tmp.name) / "site-bods" / "bod-xcvr-old" / "record.json"
+        raw = json.loads(record_path.read_text(encoding="utf-8"))
+        raw.pop("transceivers", None)
+        record_path.write_text(json.dumps(raw), encoding="utf-8")
+        opened = next(
+            row for row in self.store.snapshot()["siteBods"] if row["id"] == "bod-xcvr-old"
+        )
+        self.assertIsNone(opened["transceivers"]["northSouth"]["hostToLeaf"])
+        self.assertEqual(opened["transceivers"]["northSouth"]["opticType"], "")
+        self.assertIsNone(opened["transceivers"]["eastWest"]["spineToSuperspine"])
+        self.assertIsNone(opened["transceivers"]["management"]["switchToAggregation"])
+        untouched = json.loads(record_path.read_text(encoding="utf-8"))
+        self.assertNotIn("transceivers", untouched)
+        opened_details = {row["id"]: row["detail"] for row in canonical_failures(opened)}
+        self.assertEqual(opened_details["transceivers"], "Nothing is entered in this section.")
+
+        invalid = next(
+            row["detail"]
+            for row in canonical_failures(
+                {
+                    "transceivers": {
+                        "northSouth": {
+                            "hostToLeaf": -1,
+                            "leafToSpine": 1.5,
+                            "spineToEdge": 2,
+                            "opticType": "copper",
+                        },
+                        "eastWest": {
+                            "hostToLeaf": 1,
+                            "leafToSpine": 1,
+                            "spineToSuperspine": 1,
+                            "opticType": "SMF",
+                        },
+                        "management": {"switchToAggregation": 1},
+                    }
+                }
+            )
+            if row["id"] == "transceivers"
+        )
+        self.assertIn("North-South host to leaf quantity must be a whole number of at least 1.", invalid)
+        self.assertIn("North-South leaf to spine quantity must be a whole number of at least 1.", invalid)
+        self.assertIn("North-South optic type must be MMF or SMF.", invalid)
+
     def test_new_site_cdu_stays_empty(self) -> None:
         saved = self.store.upsert(
             "bod-cdu-empty",
@@ -1314,6 +1416,7 @@ class StoreTests(unittest.TestCase):
                 "Project documentation",
                 "GPU Family",
                 "Network switches",
+                "Transceivers",
                 "IP Subnet and VLAN",
                 "CPU & storage",
                 "Edge Network",
