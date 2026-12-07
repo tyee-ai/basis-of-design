@@ -31,6 +31,7 @@ import { HTTP_URL_PATTERN } from '../lib/httpUrl';
 import { cloneSubnetVlanPlan, emptySubnetLine } from '../lib/subnetVlans';
 import { formatWhen } from '../lib/revision';
 import { downloadSiteArtifact } from '../storage/siteBodApi';
+import { downloadBodDocument } from '../lib/bodDocx';
 import { downloadJson } from '../lib/siteBodImport';
 import {
   EDGE_SCOPES,
@@ -446,8 +447,8 @@ function SiteBodEditor() {
           <h1>{existing ? 'Edit site BoD' : 'Create site BoD'}</h1>
           <p className="lede">
             Site information, engineering checks, and the Master Basis of Design.
-            Facility, network, deployment, and procurement packages, and the
-            distribution report, open from the saved record.
+            Facility, network, deployment, and procurement packages, the
+            distribution report, and the Word BoD open from the saved record.
           </p>
         </div>
         <div className="actions">
@@ -471,6 +472,18 @@ function SiteBodEditor() {
               <Link className="btn" to={`/sites/${existing.id}/distribution`}>
                 Distribution report
               </Link>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  const rack = store.rackMatrices.find((row) => row.siteBodId === existing.id);
+                  void downloadBodDocument(existing, rack).catch((err) => {
+                    setToast(err instanceof Error ? err.message : 'Could not build the BoD document');
+                  });
+                }}
+              >
+                BoD document
+              </button>
               <Link className="btn" to={`/rack-types?site=${existing.id}`}>
                 Rack matrix
               </Link>
@@ -1850,11 +1863,25 @@ function SiteBodEditor() {
                 <Link className="btn" to={`/sites/${existing.id}/distribution`}>
                   Distribution report
                 </Link>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => {
+                    const rack = store.rackMatrices.find((row) => row.siteBodId === existing.id);
+                    void downloadBodDocument(existing, rack).catch((err) => {
+                      setToast(
+                        err instanceof Error ? err.message : 'Could not build the BoD document',
+                      );
+                    });
+                  }}
+                >
+                  BoD document
+                </button>
               </>
             ) : (
               <p className="panel-meta" style={{ margin: 0 }}>
-                Save the site BoD to open the four packages and the distribution
-                report.
+                Save the site BoD to open the four packages, the distribution
+                report, and the BoD document.
               </p>
             )}
           </div>

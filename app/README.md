@@ -62,6 +62,7 @@ python3 status_server.py
 | Create / edit site BoD | `/sites/new`, `/sites/:id` | Requirements, SU sizing, N-S/E-W/management, CPU, storage, engineering checks, draft / issued / approved |
 | Packages | `/sites/:id/facility` and `/network`, `/deployment`, `/procurement` | Generated from the saved site record. Download Markdown. Word files stay Word |
 | Distribution report | `/sites/:id/distribution` | Full saved record for distribution. Empty fields omitted. Download a print-ready page or print to PDF. Only after the site is saved |
+| BoD document | Saved site only | Word `.docx` in the YVR enhanced outline, from the saved site and its rack matrix. Same gate as the distribution report. Not offered on `/sites/new` |
 | Add existing site BoD | `/sites/import` | Word (.docx) stored as original binary artifact (download as .docx; name/code from filename); JSON / Markdown import; or register identity + artifact |
 | Standards & defaults | `/standards` → section pages | Network Plane Naming, SU Baseline, Data Center Cooling, Power, Equipment catalog, Workflow |
 | Rack types matrix | `/rack-types?site=` | Foundation §3 columns by rack role |

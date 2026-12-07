@@ -31,7 +31,7 @@ export function Home() {
           <p>
             Requirements, SU sizing, North-South / East-West / management,
             then facility, network, deployment, and procurement packages,
-            plus a distribution report once the site is saved
+            plus a distribution report and a Word BoD once the site is saved
           </p>
         </Link>
         <Link className="feature-link" to="/sites/import">
