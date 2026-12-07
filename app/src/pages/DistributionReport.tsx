@@ -1,5 +1,6 @@
 import { Link, useParams } from 'react-router-dom';
 import { useAppStore, useSiteSync } from '../hooks/useStore';
+import { downloadBodDocument } from '../lib/bodDocx';
 import {
   buildDistributionReport,
   downloadDistributionReport,
@@ -101,6 +102,17 @@ export function DistributionReport() {
             onClick={() => downloadDistributionReport(report)}
           >
             Download
+          </button>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              void downloadBodDocument(site, rack).catch((err) => {
+                alert(err instanceof Error ? err.message : 'Could not build the BoD document');
+              });
+            }}
+          >
+            BoD document
           </button>
           <button type="button" className="btn" onClick={() => window.print()}>
             Print / Save PDF

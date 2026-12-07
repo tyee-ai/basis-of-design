@@ -1,0 +1,316 @@
+import { execFileSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+import { blankSiteBod, emptyRackMatrix } from '../src/data/seed';
+import { bodDocumentBytes } from '../src/lib/bodDocx';
+import { bodBlockText, buildBodDocument, tableValue } from '../src/lib/bodOutput';
+import type { RackTypeMatrix, SiteBod } from '../src/types/models';
+
+function assert(condition: unknown, message: string): asserts condition {
+  if (!condition) throw new Error(message);
+}
+
+function eq(actual: string | undefined, expected: string, label: string) {
+  if (actual !== expected) {
+    throw new Error(`${label}: ${JSON.stringify(actual)} !== ${JSON.stringify(expected)}`);
+  }
+}
+
+function saved(partial: Partial<SiteBod>): SiteBod {
+  return {
+    ...blankSiteBod('tmpl-canonical'),
+    id: 'bod-check',
+    createdAt: '2026-12-01T00:00:00.000Z',
+    updatedAt: '2026-12-07T18:00:00.000Z',
+    ...partial,
+  };
+}
+
+const filled = saved({
+  id: 'bod-hbr',
+  name: 'Harbor Hall BoD',
+  preparedBy: 'Case Writer',
+  siteCode: 'HBR1',
+  location: 'Tacoma, WA, USA',
+  projectType: 'New',
+  gpuFamily: 'B300',
+  oemOdm: 'Dell',
+  powerBudgetMw: 6.5,
+  coolant: 'PG25',
+  coolantInletC: 20,
+  coolantReturnMaxC: 50,
+  cduTopology: 'in-rack',
+  inRackCduVendors: 'Example CDU Co',
+  cduRedundancy: 'N+1',
+  cduConnection: 'bottom',
+  hgxNodeCount: 18,
+  nvl72RackCount: null,
+  gpuCount: 144,
+  gpuCountKept: false,
+  suCount: 2,
+  eastWestFabric: 'InfiniBand',
+  status: 'issued',
+  issuedAt: '2026-12-07T18:00:00.000Z',
+});
+
+const rack: RackTypeMatrix = emptyRackMatrix('rack-hbr', 'HBR1', 'B300');
+rack.operationalPeakBasis = '81% of nameplate';
+rack.supplyAirC = '20';
+rack.supplyAirMaxC = '27';
+rack.ashraeClass = 'A1';
+rack.heightMm = '2300';
+rack.widthMm = '750';
+rack.depthMm = '1200';
+rack.voltage = '480 V';
+rack.cells.quantity.gpu = 4;
+rack.cells.quantity.eastWest = 2;
+rack.cells.nameplateKw.gpu = 120;
+rack.cells.nameplateKva.gpu = 128;
+rack.cells.liquidKw.gpu = 110;
+rack.cells.airKw.gpu = 10;
+rack.cells.wetWeightKg.gpu = 1000;
+rack.cells.powerWhips.gpu = 6;
+rack.cells.feedTopology.gpu = '2N';
+rack.cells.powerFactor.gpu = 0.95;
+
+const doc = buildBodDocument(filled, rack);
+const text = bodBlockText(doc);
+
+eq(tableValue(doc, 'Customer / operator'), '', 'customer');
+eq(tableValue(doc, 'Issued to'), '', 'issued to');
+eq(tableValue(doc, 'Prepared by'), 'Case Writer', 'prepared by');
+eq(tableValue(doc, 'Project'), 'Harbor Hall BoD', 'project');
+eq(tableValue(doc, 'Location'), 'Tacoma, WA, USA', 'location');
+eq(tableValue(doc, 'GPU family'), 'B300', 'gpu family');
+eq(tableValue(doc, 'Primary platform'), '{{PRIMARY_PLATFORM}}', 'primary platform');
+eq(tableValue(doc, 'Integrator / OEM build'), 'Dell', 'integrator');
+eq(tableValue(doc, 'Site / hall / suite'), 'HBR1 / {{HALL_OR_SUITE}}', 'site hall');
+eq(tableValue(doc, 'Revision / date'), 'Issued / December 7, 2026', 'revision');
+eq(
+  tableValue(doc, 'Status'),
+  'Planning template | Quote pending | Issued for design | Issued for construction',
+  'status',
+);
+eq(tableValue(doc, 'SU count (this build)'), '2', 'su count');
+eq(tableValue(doc, 'CDU vendor (this instance)'), 'Example CDU Co', 'cdu vendor');
+eq(tableValue(doc, 'Coolant'), 'PG25', 'coolant');
+eq(tableValue(doc, 'Coolant inlet / return band'), '20 °C inlet · return ≤ 50 °C', 'temps');
+eq(tableValue(doc, 'Feed orientation'), 'Bottom', 'feed');
+eq(tableValue(doc, 'E-W technology'), 'InfiniBand', 'fabric');
+eq(tableValue(doc, 'Service voltage'), '480 V', 'service voltage');
+eq(tableValue(doc, 'Voltage'), '480 V', 'hall voltage');
+eq(tableValue(doc, 'Operational peak basis'), '81% of nameplate', 'peak basis');
+eq(tableValue(doc, 'Height (mm / in)'), '2300 / 90.6', 'height');
+eq(tableValue(doc, 'Governing crate / wet weight'), '1000 / 2204.6', 'wet weight');
+assert(text.includes('Quantity (racks)\t4\t2'), 'gpu and east-west quantities');
+assert(text.includes('Quantity (racks)\t4\t2\t\t\t\t\t\t\t6'), 'quantity total');
+assert(text.includes('2 SUs / 18 nodes / 144 GPUs'), 'instance quantity');
+assert(text.includes('Integrator + Case Writer'), 'firmware owner');
+assert(text.includes('6.5 MW'), 'power budget');
+assert(!text.includes('Refit basis'), 'new project is not a refit section');
+
+const headings = [
+  'PLATFORM BASIS OF DESIGN',
+  'Document control',
+  '1. Platform identity',
+  '1.1 Scalable Unit (SU) baselines (canonical)',
+  '2. Facility design basis (hall)',
+  '2.1 Demarcation',
+  '2.2 Structural and freight',
+  '2.3 Cooling, coolant, and CDU',
+  '2.4–2.6 Air, Electrical, Layout',
+  '3. Rack type specifications',
+  '3.1 Summary matrix',
+  '3.2 Type — B300',
+  'Switch airflow planning',
+  '4. Deployment schedule',
+  '5. Open items',
+  '6. Network transit — N-S and E-W',
+  '6.1 Fabric bookends',
+  '7. Checklist',
+  '8. Technology Design Standards (Internal Reference)',
+  '8.1 Technology Standards Summary Matrix',
+  '8.2 Network Technology Standards',
+  '8.3 Compute / GPU Platform Standards',
+  '8.4 Storage Attachment and Data Path Standards',
+  '8.5 Management, Observability, and Access Standards',
+  '8.6 Cooling, Power, and Physical Interface Standards',
+  '8.7 Compliance, Certification, and Testing Standards',
+  'Appendix — Planning numbers and caveats',
+  '{{R1A}}',
+  '{{DUE_08}}',
+  '{{RECON_QTY}}',
+  '{{TCS}}',
+  '{{SU_BASELINE}}',
+  '{{EW_OS}}',
+  '{{QOS}}',
+  'Pending confirmation at quote',
+  'H100, H200, B200',
+  'Vera Rubin',
+];
+for (const heading of headings) {
+  assert(text.includes(heading), `missing template section: ${heading}`);
+}
+
+for (const banned of ['eStruxture', 'Novva', 'Lightning', 'XE9680', 'Q3400', '792', 'Safeer']) {
+  assert(!text.includes(banned), `invented example text: ${banned}`);
+}
+assert(!/\bH5\b/.test(text), 'invented operator H5');
+
+const empty = saved({
+  id: 'bod-empty',
+  name: '',
+  preparedBy: '',
+  siteCode: '',
+  location: '',
+  gpuFamily: '',
+  oemOdm: '',
+  gpuRail: 'HGX / NVL8 rack server',
+  coolant: '',
+  coolantInletC: null,
+  coolantReturnMaxC: null,
+  cduTopology: 'perimeter',
+  inRackCduVendors: 'Should Not Appear',
+  endOfRowCduVendors: 'Should Not Appear',
+  rdhxVendor: '',
+  hgxNodeCount: null,
+  nvl72RackCount: null,
+  gpuCount: null,
+  suCount: 0,
+  eastWestFabric: '',
+  status: 'draft',
+  issuedAt: '2026-12-07T18:00:00.000Z',
+  powerBudgetMw: 0,
+});
+const emptyDoc = buildBodDocument(empty);
+const emptyText = bodBlockText(emptyDoc);
+eq(tableValue(emptyDoc, 'Customer / operator'), '', 'empty customer');
+eq(tableValue(emptyDoc, 'Issued to'), '', 'empty issued to');
+eq(tableValue(emptyDoc, 'Prepared by'), '', 'empty prepared by');
+eq(tableValue(emptyDoc, 'Integrator / OEM build'), 'or [TBD]', 'oem guidance');
+eq(tableValue(emptyDoc, 'Revision / date'), 'Draft /', 'draft date stays blank');
+eq(tableValue(emptyDoc, 'CDU vendor (this instance)'), '', 'perimeter has no vendor');
+eq(tableValue(emptyDoc, 'GPU family'), '', 'empty family');
+eq(tableValue(emptyDoc, 'E-W technology'), '', 'empty fabric');
+eq(tableValue(emptyDoc, 'Feed orientation'), '', 'empty feed');
+assert(!emptyText.includes('Should Not Appear'), 'perimeter vendor was not copied');
+assert(!emptyText.includes('December'), 'draft issue date was not written');
+const quantityLine = emptyText
+  .split('\n')
+  .find((line) => line.includes('Pending confirmation at quote'));
+assert(quantityLine, 'quantity sentence');
+assert(!quantityLine.includes('576'), 'empty quantity does not invent an SU size');
+assert(!quantityLine.includes('144'), 'empty quantity does not invent a GPU count');
+assert(quantityLine.includes('Quantity: .') || quantityLine.includes('Quantity: 0 SUs'), 'blank or stored zero quantity');
+assert(emptyText.includes('1. Platform identity'), 'empty site still has the outline');
+assert(emptyText.includes('Appendix — Planning numbers and caveats'), 'empty site still has the appendix');
+
+const scale = saved({
+  id: 'bod-scale',
+  gpuFamily: 'GB300',
+  hgxNodeCount: 0,
+  nvl72RackCount: 3,
+  gpuCount: null,
+  suCount: 1,
+});
+const scaleText = bodBlockText(buildBodDocument(scale));
+assert(scaleText.includes('1 SUs / 3 racks / 216 GPUs'), 'rack-scale counts use × 72');
+assert(!scaleText.includes('0 nodes'), 'HGX node count is not filled on a rack-scale site');
+
+const refit = saved({
+  id: 'bod-refit',
+  name: 'Cluster refit',
+  preparedBy: 'Case Writer',
+  siteCode: 'HBR1',
+  projectType: 'Refit',
+  projectDetail: 'N-S platform change for this hall',
+  gpuFamily: 'H200',
+  hgxNodeCount: 4,
+  gpuCount: 32,
+  eastWestFabric: 'RoCEv2',
+  northSouth: {
+    ...filled.northSouth,
+    manufacturer: 'SwitchCo',
+    model: 'SN-TEST',
+  },
+  management: {
+    ...filled.management,
+    model: 'MG-TEST',
+  },
+  storage: {
+    ...filled.storage,
+    vendor: 'StoreCo',
+  },
+  edgeNetwork: {
+    ...filled.edgeNetwork,
+    role: 'cluster edge',
+    technology: 'Ethernet',
+    topology: 'shared',
+    rackCount: 1,
+  },
+});
+const refitDoc = buildBodDocument(refit);
+const refitText = bodBlockText(refitDoc);
+eq(tableValue(refitDoc, 'Scope'), 'N-S platform change for this hall', 'scope');
+eq(tableValue(refitDoc, 'Operator'), '', 'operator stays blank');
+eq(tableValue(refitDoc, 'Site / Hall / Cluster'), 'HBR1 / {{HALL_OR_SUITE}} /', 'cluster cell');
+assert(refitText.includes('Refit basis'), 'refit section');
+assert(refitText.includes('First-cut BoD — requirements baseline locked, detailed design pending'), 'refit status');
+assert(refitText.includes('SN-TEST'), 'north-south model');
+assert(refitText.includes('StoreCo'), 'storage vendor');
+assert(refitText.includes('MG-TEST'), 'management model');
+assert(refitText.includes('cluster edge'), 'edge role');
+assert(refitText.includes('1. Platform identity'), 'refit keeps the outline');
+assert(refitText.includes('8. Technology Design Standards (Internal Reference)'), 'refit keeps standards');
+assert(!refitText.includes('XE9680'), 'refit does not copy the SEA2 node');
+assert(!refitText.includes('44 network'), 'refit does not copy the SEA2 rack figure');
+
+const bytes = await bodDocumentBytes(doc);
+assert(bytes[0] === 0x50 && bytes[1] === 0x4b, 'docx zip header');
+const outPath = '/tmp/hbr-basis-of-design.docx';
+writeFileSync(outPath, bytes);
+const extracted = execFileSync(
+  'python3',
+  [
+    '-c',
+    `
+import zipfile, xml.etree.ElementTree as ET, sys
+path = sys.argv[1]
+z = zipfile.ZipFile(path)
+root = ET.fromstring(z.read('word/document.xml'))
+texts = []
+for node in root.iter('{http://schemas.openxmlformats.org/wordprocessingml/2006/main}t'):
+    if node.text:
+        texts.append(node.text)
+    if node.tail:
+        texts.append(node.tail)
+sys.stdout.write(''.join(texts))
+`,
+    outPath,
+  ],
+  { encoding: 'utf8' },
+);
+for (const needle of [
+  'Case Writer',
+  'Harbor Hall BoD',
+  'HBR1 / {{HALL_OR_SUITE}}',
+  'Issued / December 7, 2026',
+  'Planning template | Quote pending | Issued for design | Issued for construction',
+  '1. Platform identity',
+  '2. Facility design basis (hall)',
+  '3. Rack type specifications',
+  '4. Deployment schedule',
+  '5. Open items',
+  '6. Network transit — N-S and E-W',
+  '7. Checklist',
+  '8. Technology Design Standards (Internal Reference)',
+  'Appendix — Planning numbers and caveats',
+  'Example CDU Co',
+  '2 SUs / 18 nodes / 144 GPUs',
+  '2300 / 90.6',
+]) {
+  assert(extracted.includes(needle), `docx missing ${needle}`);
+}
+assert(!extracted.includes('eStruxture'), 'docx customer was filled');
+assert(!extracted.includes('Lightning'), 'docx prepared-by example was copied');
+
+console.log(`ok ${doc.filename} ${bytes.length} bytes`);

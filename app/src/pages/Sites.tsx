@@ -5,12 +5,13 @@ import {
   hasSiteArtifact,
   isDocxFileName,
 } from '../lib/artifactBinary';
+import { downloadBodDocument } from '../lib/bodDocx';
 import { downloadJson } from '../lib/siteBodImport';
 import { REVISION_LABEL } from '../types/models';
 import { downloadSiteArtifact } from '../storage/siteBodApi';
 
 export function Sites() {
-  const { siteBods, templates } = useAppStore();
+  const { siteBods, templates, rackMatrices } = useAppStore();
   const sync = useSiteSync();
   const actions = useStoreActions();
 
@@ -117,6 +118,18 @@ export function Sites() {
                   <Link className="btn" to={`/sites/${s.id}/distribution`}>
                     Distribution report
                   </Link>
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => {
+                      const rack = rackMatrices.find((row) => row.siteBodId === s.id);
+                      void downloadBodDocument(s, rack).catch((err) => {
+                        alert(err instanceof Error ? err.message : 'Could not build the BoD document');
+                      });
+                    }}
+                  >
+                    BoD document
+                  </button>
                   {isDocx ? (
                     <button
                       type="button"
