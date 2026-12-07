@@ -704,6 +704,7 @@ def canonical_failures(record: dict) -> list[dict]:
         [
             _keep(_text_state(record.get("templateId")), name_problems, "Template is required."),
             _keep(_text_state(record.get("name")), name_problems, "Project / BoD name is required."),
+            _keep(_text_state(record.get("preparedBy")), name_problems, "Prepared by is required."),
         ],
         name_problems,
     )
@@ -1462,6 +1463,7 @@ def _ensure_shape(out: dict) -> None:
     """Fill strings and nested plans so an older partial record still opens."""
     for key in (
         "name",
+        "preparedBy",
         "templateId",
         "siteCode",
         "location",

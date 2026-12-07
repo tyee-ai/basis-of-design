@@ -172,6 +172,7 @@ function siteFields(
   return {
     templateId: site.templateId,
     name: site.name,
+    preparedBy: site.preparedBy,
     projectType: site.projectType,
     projectDetail: site.projectDetail,
     targetUse: site.targetUse,
@@ -592,6 +593,16 @@ function SiteBodEditor() {
                 value={form.name}
                 onChange={(e) => set('name', e.target.value)}
                 placeholder="YVR1 Hall A HGX B300"
+                required
+              />
+            </div>
+            <div className="field span-2">
+              <label htmlFor="preparedBy">Prepared by</label>
+              <input
+                id="preparedBy"
+                value={form.preparedBy}
+                onChange={(e) => set('preparedBy', e.target.value)}
+                placeholder="Name of the preparer"
                 required
               />
             </div>

@@ -159,6 +159,7 @@ export function normalizeSiteBod(
   const site: ParsedSiteImport['site'] = {
     templateId: asString(raw.templateId, defaultTemplateId) || defaultTemplateId,
     name: asString(raw.name, base.name),
+    preparedBy: asString(raw.preparedBy, ''),
     projectType: asListed(raw.projectType, PROJECT_TYPES),
     projectDetail: asString(raw.projectDetail, ''),
     targetUse: asListed(raw.targetUse, TARGET_USES),
