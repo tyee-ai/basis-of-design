@@ -1,12 +1,16 @@
+import { defaultStandards } from '../data/seed';
 import { coolingModeLabel } from '../data/cooling';
+import { CHECK_STATUS_LABEL, evaluateSite } from './engineering';
 import { formatWhen } from './revision';
 import {
   RACK_METRICS,
   RACK_ROLES,
   REVISION_LABEL,
   SUBNET_VLAN_GROUPS,
+  type CatalogItem,
   type CoolingMode,
   type NetworkSwitchPlan,
+  type ProjectStandards,
   type RackCellValue,
   type RackQuantity,
   type RackTypeMatrix,
@@ -304,7 +308,12 @@ function rackMatrixSection(rack: RackTypeMatrix | undefined): ReportPart[] {
 
 export function buildDistributionReport(
   site: SiteBod,
-  options?: { templateName?: string; rack?: RackTypeMatrix },
+  options?: {
+    templateName?: string;
+    rack?: RackTypeMatrix;
+    standards?: ProjectStandards;
+    catalog?: CatalogItem[];
+  },
 ): DistributionReport {
   const sections: ReportSection[] = [];
 
@@ -426,6 +435,19 @@ export function buildDistributionReport(
     artifactParts.push({ kind: 'prose', heading: 'Artifact body', text: text(site.artifactBody) });
   }
   pushSection(sections, 'Existing BoD artifact', artifactParts);
+
+  const checks = evaluateSite(
+    site,
+    options?.standards ?? defaultStandards(),
+    options?.catalog ?? [],
+  ).checks;
+  pushSection(sections, 'Engineering checks', [
+    {
+      kind: 'table',
+      headers: ['Section', 'Status', 'Detail'],
+      rows: checks.map((item) => [item.rule, CHECK_STATUS_LABEL[item.status], item.detail]),
+    },
+  ]);
 
   const revision: ReportField[] = [];
   const statusLabel = REVISION_LABEL[site.status] ?? text(site.status);

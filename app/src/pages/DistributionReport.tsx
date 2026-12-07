@@ -81,7 +81,12 @@ export function DistributionReport() {
 
   const templateName = store.templates.find((row) => row.id === site.templateId)?.name;
   const rack = store.rackMatrices.find((row) => row.siteBodId === site.id);
-  const report = buildDistributionReport(site, { templateName, rack });
+  const report = buildDistributionReport(site, {
+    templateName,
+    rack,
+    standards: store.standards,
+    catalog: store.catalog,
+  });
 
   return (
     <div className="distribution-report" id="distribution-report">
