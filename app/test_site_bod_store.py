@@ -149,6 +149,7 @@ class StoreTests(unittest.TestCase):
         site: dict = {
             "templateId": "tmpl-canonical",
             "name": "Hall A",
+            "preparedBy": "Lightning AI",
             "projectType": "New",
             "projectDetail": "Hall A build",
             "targetUse": "Eng/dev",
@@ -316,6 +317,7 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(site["projectType"], "")
         self.assertEqual(site["projectDetail"], "")
         self.assertEqual(site["targetUse"], "")
+        self.assertEqual(site["preparedBy"], "")
         self.assertEqual(site["oemOdm"], "")
         self.assertEqual(site["gpuFamily"], "B300")
         self.assertEqual(site["id"], "bod-partial")
@@ -395,6 +397,61 @@ class StoreTests(unittest.TestCase):
         self.assertNotIn("projectType", raw)
         self.assertNotIn("projectDetail", raw)
         self.assertNotIn("targetUse", raw)
+
+    def test_prepared_by_persists_and_older_records_stay_empty(self) -> None:
+        saved = self.store.upsert(
+            "bod-prep",
+            {"name": "Prep", "preparedBy": " Lightning AI "},
+            artifact=None,
+            rack=None,
+        )
+        self.assertEqual(saved["siteBod"]["preparedBy"], " Lightning AI ")
+        record_path = Path(self.tmp.name) / "site-bods" / "bod-prep" / "record.json"
+        on_disk = json.loads(record_path.read_text(encoding="utf-8"))
+        self.assertEqual(on_disk["preparedBy"], " Lightning AI ")
+        again = SiteBodStore(self.tmp.name).snapshot()
+        found = next(row for row in again["siteBods"] if row["id"] == "bod-prep")
+        self.assertEqual(found["preparedBy"], " Lightning AI ")
+
+        blank = self.store.upsert(
+            "bod-prep-blank",
+            {"name": "No preparer", "preparedBy": "   "},
+            artifact=None,
+            rack=None,
+        )
+        self.assertEqual(blank["siteBod"]["preparedBy"], "   ")
+        name_row = next(row for row in canonical_failures(blank["siteBod"]) if row["id"] == "site-project-name")
+        self.assertIn("Prepared by is required.", name_row["detail"])
+
+        rejected = self.store.upsert(
+            "bod-prep-bad",
+            {"name": "Bad", "preparedBy": 12},
+            artifact=None,
+            rack=None,
+        )
+        self.assertEqual(rejected["siteBod"]["preparedBy"], "")
+
+        folder = Path(self.tmp.name) / "site-bods" / "bod-old-prep"
+        folder.mkdir(parents=True)
+        (folder / "record.json").write_text(
+            json.dumps({"id": "bod-old-prep", "name": "Before prepared by", "siteCode": "OLD3"})
+            + "\n",
+            encoding="utf-8",
+        )
+        opened = SiteBodStore(self.tmp.name).snapshot()
+        old = next(row for row in opened["siteBods"] if row["id"] == "bod-old-prep")
+        self.assertEqual(old["name"], "Before prepared by")
+        self.assertEqual(old["preparedBy"], "")
+        raw = json.loads((folder / "record.json").read_text(encoding="utf-8"))
+        self.assertNotIn("preparedBy", raw)
+
+        named = canonical_failures({"templateId": "tmpl-canonical", "name": "Hall A"})
+        named_row = next(row for row in named if row["id"] == "site-project-name")
+        self.assertIn("Prepared by is required.", named_row["detail"])
+        self.assertNotIn(
+            "site-project-name",
+            {row["id"] for row in canonical_failures(self._approved(status="draft"))},
+        )
 
     def test_project_documentation_urls_persist_and_older_records_stay_empty(self) -> None:
         saved = self.store.upsert(
@@ -1267,6 +1324,11 @@ class StoreTests(unittest.TestCase):
         )
         self.assertTrue(all(row["detail"] == "Nothing is entered in this section." for row in rows))
         self.assertEqual(canonical_failures(self._approved(status="draft")), [])
+        missing_preparer = canonical_failures(
+            {"templateId": "tmpl-canonical", "name": "Hall A", "preparedBy": ""}
+        )
+        preparer_row = next(row for row in missing_preparer if row["id"] == "site-project-name")
+        self.assertEqual(preparer_row["detail"], "Prepared by is required.")
 
         scope = canonical_failures(
             {

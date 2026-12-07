@@ -470,6 +470,7 @@ export function evaluateSite(
   const nameStates = [
     keep(textState(site.templateId), nameProblems, 'Template is required.'),
     keep(textState(site.name), nameProblems, 'Project / BoD name is required.'),
+    keep(textState(site.preparedBy), nameProblems, 'Prepared by is required.'),
   ];
 
   const scopeProblems: string[] = [];
@@ -721,7 +722,7 @@ export function evaluateSite(
       'site-project-name',
       'Site Project Name',
       nameStates,
-      text(site.name).trim(),
+      [text(site.name).trim(), text(site.preparedBy).trim()].filter(Boolean).join(' · '),
       nameProblems,
     ),
     sectionCheck(
