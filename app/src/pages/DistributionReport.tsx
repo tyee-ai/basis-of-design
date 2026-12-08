@@ -1,9 +1,9 @@
 import { Link, useParams } from 'react-router-dom';
 import { useAppStore, useSiteSync } from '../hooks/useStore';
 import { downloadBodDocument } from '../lib/bodDocx';
+import { downloadDistributionFormat, type DistributionFormat } from '../lib/distributionDownload';
 import {
   buildDistributionReport,
-  downloadDistributionReport,
   type ReportPart,
 } from '../lib/distributionReport';
 
@@ -101,13 +101,30 @@ export function DistributionReport() {
           <p className="lede">{report.intro}</p>
         </div>
         <div className="actions no-print">
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => downloadDistributionReport(report)}
+          <select
+            className="download-format"
+            aria-label="Download distribution report"
+            value=""
+            onChange={(event) => {
+              const format = event.target.value;
+              if (format !== 'pdf' && format !== 'docx' && format !== 'md') return;
+              const full = buildDistributionReport(site, {
+                templateName,
+                rack,
+                standards: store.standards,
+                catalog: store.catalog,
+                keepEmpty: true,
+              });
+              void downloadDistributionFormat(full, format as DistributionFormat).catch((err) => {
+                alert(err instanceof Error ? err.message : 'Could not download the distribution report');
+              });
+            }}
           >
-            Download
-          </button>
+            <option value="">Download</option>
+            <option value="pdf">PDF</option>
+            <option value="docx">Word</option>
+            <option value="md">Markdown</option>
+          </select>
           <button
             type="button"
             className="btn"

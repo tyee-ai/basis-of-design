@@ -36,10 +36,15 @@ export interface ReportSection {
 
 export interface DistributionReport {
   title: string;
+  /** Project-name file stem, without an extension. */
+  downloadBase: string;
   filename: string;
   intro: string;
   sections: ReportSection[];
 }
+
+/** True only while one synchronous report build is keeping empty values. */
+let keepEmpty = false;
 
 const KNOWN_SITE_KEYS = new Set([
   'id',
@@ -69,6 +74,8 @@ const KNOWN_SITE_KEYS = new Set([
   'coolingMode',
   'coolant',
   'cduTopology',
+  'airInletTemperature',
+  'airCfmRequirements',
   'status',
   'approvedBy',
   'approvedAt',
@@ -108,24 +115,29 @@ function text(value: unknown): string {
 
 function addText(fields: ReportField[], label: string, value: unknown) {
   const v = text(value);
-  if (v) fields.push({ label, value: v });
+  if (v || keepEmpty) fields.push({ label, value: v });
 }
 
 function addNumber(fields: ReportField[], label: string, value: unknown) {
   if (typeof value === 'number' && Number.isFinite(value)) {
     fields.push({ label, value: String(value) });
+    return;
   }
+  if (keepEmpty) fields.push({ label, value: '' });
 }
 
 function addBool(fields: ReportField[], label: string, value: unknown) {
   if (typeof value === 'boolean') {
     fields.push({ label, value: value ? 'Yes' : 'No' });
+    return;
   }
+  if (keepEmpty) fields.push({ label, value: '' });
 }
 
 function addWhen(fields: ReportField[], label: string, value: unknown) {
   const v = text(value);
   if (v) fields.push({ label, value: formatWhen(v) });
+  else if (keepEmpty) fields.push({ label, value: '' });
 }
 
 function fieldsPart(heading: string | undefined, fields: ReportField[]): ReportPart | null {
@@ -178,7 +190,9 @@ function switchPart(heading: string, plan: NetworkSwitchPlan, fabric?: string): 
 function addQuantity(fields: ReportField[], label: string, value: unknown) {
   if (typeof value === 'number' && Number.isFinite(value)) {
     fields.push({ label, value: String(value) });
+    return;
   }
+  if (keepEmpty) fields.push({ label, value: '' });
 }
 
 /** Transceivers are listed for every site. Quantities that were not entered are left out. */
@@ -187,20 +201,22 @@ function transceiverParts(site: SiteBod): ReportPart[] {
   const northSouth: ReportField[] = [];
   if (plan?.northSouth?.notApplicable) {
     northSouth.push({ label: 'N/A', value: 'Yes' });
-  } else {
-    addQuantity(northSouth, 'Quantity host to leaf', plan?.northSouth?.hostToLeaf);
-    addQuantity(northSouth, 'Quantity leaf to spine', plan?.northSouth?.leafToSpine);
-    addQuantity(northSouth, 'Quantity spine to edge', plan?.northSouth?.spineToEdge);
-    addText(northSouth, 'Optic type', plan?.northSouth?.opticType);
+  }
+  if (!plan?.northSouth?.notApplicable || keepEmpty) {
+    addQuantity(northSouth, 'Quantity host to leaf', plan?.northSouth?.notApplicable ? null : plan?.northSouth?.hostToLeaf);
+    addQuantity(northSouth, 'Quantity leaf to spine', plan?.northSouth?.notApplicable ? null : plan?.northSouth?.leafToSpine);
+    addQuantity(northSouth, 'Quantity spine to edge', plan?.northSouth?.notApplicable ? null : plan?.northSouth?.spineToEdge);
+    addText(northSouth, 'Optic type', plan?.northSouth?.notApplicable ? '' : plan?.northSouth?.opticType);
   }
   const eastWest: ReportField[] = [];
   if (plan?.eastWest?.notApplicable) {
     eastWest.push({ label: 'N/A', value: 'Yes' });
-  } else {
-    addQuantity(eastWest, 'Quantity host to leaf', plan?.eastWest?.hostToLeaf);
-    addQuantity(eastWest, 'Quantity leaf to spine', plan?.eastWest?.leafToSpine);
-    addQuantity(eastWest, 'Quantity spine to superspine', plan?.eastWest?.spineToSuperspine);
-    addText(eastWest, 'Optic type', plan?.eastWest?.opticType);
+  }
+  if (!plan?.eastWest?.notApplicable || keepEmpty) {
+    addQuantity(eastWest, 'Quantity host to leaf', plan?.eastWest?.notApplicable ? null : plan?.eastWest?.hostToLeaf);
+    addQuantity(eastWest, 'Quantity leaf to spine', plan?.eastWest?.notApplicable ? null : plan?.eastWest?.leafToSpine);
+    addQuantity(eastWest, 'Quantity spine to superspine', plan?.eastWest?.notApplicable ? null : plan?.eastWest?.spineToSuperspine);
+    addText(eastWest, 'Optic type', plan?.eastWest?.notApplicable ? '' : plan?.eastWest?.opticType);
   }
   const management: ReportField[] = [];
   addQuantity(
@@ -227,8 +243,12 @@ function subnetPart(
       if (backend) return [subnet, vlan, role];
       return [subnet, vlan];
     })
-    .filter((row) => row.some((cell) => cell));
-  if (!rows.length) return null;
+    .filter((row) => keepEmpty || row.some((cell) => cell));
+  if (!rows.length) {
+    if (!keepEmpty) return null;
+    const headers = backend ? ['IP subnet', 'VLAN', 'Device'] : ['IP subnet', 'VLAN'];
+    return { kind: 'table', heading, headers, rows: [headers.map(() => '')] };
+  }
   return {
     kind: 'table',
     heading,
@@ -368,8 +388,11 @@ export function buildDistributionReport(
     rack?: RackTypeMatrix;
     standards?: ProjectStandards;
     catalog?: CatalogItem[];
+    /** Keep every field in the structure. Empty values stay blank. */
+    keepEmpty?: boolean;
   },
 ): DistributionReport {
+  keepEmpty = options?.keepEmpty === true;
   const sections: ReportSection[] = [];
 
   const identity: ReportField[] = [];
@@ -422,7 +445,7 @@ export function buildDistributionReport(
     const quantity = quantityText(row?.quantity);
     const standard = text(row?.standard);
     const cooling = text(row?.cooling);
-    if (!quantity && !standard && !cooling) return [];
+    if (!keepEmpty && !quantity && !standard && !cooling) return [];
     return [[line.label, quantity, standard, cooling]];
   });
   const rackCooling: ReportField[] = [];
@@ -439,25 +462,25 @@ export function buildDistributionReport(
   ]);
 
   const cpu: ReportField[] = [];
-  if (site.cpu?.notApplicable) {
-    cpu.push({ label: 'N/A', value: 'Yes' });
-  } else {
-    addNumber(cpu, 'CPU nodes', site.cpu?.nodeCount);
-    addNumber(cpu, 'CPU racks', site.cpu?.rackCount);
-    addText(cpu, 'CPU vendor', site.cpu?.vendor);
-    addText(cpu, 'CPU current standard version', site.cpu?.currentStandardVersion);
-    addText(cpu, 'CPU notes', site.cpu?.notes);
+  if (site.cpu?.notApplicable) cpu.push({ label: 'N/A', value: 'Yes' });
+  if (!site.cpu?.notApplicable || keepEmpty) {
+    const hidden = site.cpu?.notApplicable === true;
+    addNumber(cpu, 'CPU nodes', hidden ? null : site.cpu?.nodeCount);
+    addNumber(cpu, 'CPU racks', hidden ? null : site.cpu?.rackCount);
+    addText(cpu, 'CPU vendor', hidden ? '' : site.cpu?.vendor);
+    addText(cpu, 'CPU current standard version', hidden ? '' : site.cpu?.currentStandardVersion);
+    addText(cpu, 'CPU notes', hidden ? '' : site.cpu?.notes);
   }
   const storage: ReportField[] = [];
-  if (site.storage?.notApplicable) {
-    storage.push({ label: 'N/A', value: 'Yes' });
-  } else {
-    addNumber(storage, 'Storage nodes', site.storage?.nodeCount);
-    addNumber(storage, 'Storage racks', site.storage?.rackCount);
-    addNumber(storage, 'Total storage (PB)', site.storage?.capacityPb);
-    addText(storage, 'Storage vendor', site.storage?.vendor);
-    addText(storage, 'Storage current standard version', site.storage?.currentStandardVersion);
-    addText(storage, 'Storage notes', site.storage?.notes);
+  if (site.storage?.notApplicable) storage.push({ label: 'N/A', value: 'Yes' });
+  if (!site.storage?.notApplicable || keepEmpty) {
+    const hidden = site.storage?.notApplicable === true;
+    addNumber(storage, 'Storage nodes', hidden ? null : site.storage?.nodeCount);
+    addNumber(storage, 'Storage racks', hidden ? null : site.storage?.rackCount);
+    addNumber(storage, 'Total storage (PB)', hidden ? null : site.storage?.capacityPb);
+    addText(storage, 'Storage vendor', hidden ? '' : site.storage?.vendor);
+    addText(storage, 'Storage current standard version', hidden ? '' : site.storage?.currentStandardVersion);
+    addText(storage, 'Storage notes', hidden ? '' : site.storage?.notes);
   }
   pushSection(sections, 'CPU & storage', [
     fieldsPart('CPU', cpu),
@@ -487,6 +510,8 @@ export function buildDistributionReport(
   addText(cooling, 'Cooling mode', site.coolingMode ? coolingLabel(site.coolingMode) : '');
   addText(cooling, 'Coolant', site.coolant);
   addText(cooling, 'CDU topology', site.cduTopology);
+  addText(cooling, 'Inlet temperature', site.airInletTemperature);
+  addText(cooling, 'CFM requirements', site.airCfmRequirements);
   pushSection(sections, 'Cooling - Site Implementation', [fieldsPart(undefined, cooling)]);
 
   const artifact: ReportField[] = [];
@@ -551,12 +576,16 @@ export function buildDistributionReport(
 
   const who = [text(site.name), text(site.siteCode)].filter(Boolean).join(' · ');
   const updated = text(site.updatedAt) ? ` Record updated ${formatWhen(site.updatedAt)}.` : '';
-  return {
+  const emptyNote = keepEmpty ? 'Empty fields are left blank.' : 'Empty fields are omitted.';
+  const report: DistributionReport = {
     title: 'Distribution report',
+    downloadBase: `${safeName(site)}-distribution-report`,
     filename: `${safeName(site)}-distribution-report.html`,
-    intro: `${who || 'Saved site BoD'}. For distribution to BoM, DCO, NViS, and Internal. Every saved field with a value is listed. Empty fields are omitted. Imported Word files are not converted.${updated}`,
+    intro: `${who || 'Saved site BoD'}. For distribution to BoM, DCO, NViS, and Internal. Every saved field with a value is listed. ${emptyNote} Imported Word files are not converted.${updated}`,
     sections,
   };
+  keepEmpty = false;
+  return report;
 }
 
 function escapeHtml(value: string): string {

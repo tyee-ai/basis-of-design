@@ -5,6 +5,12 @@ import { blankSiteBod, defaultStandards, emptyRackMatrix } from '../src/data/see
 import { buildPackage } from '../src/lib/packages';
 import { bodDocumentBytes } from '../src/lib/bodDocx';
 import { bodBlockText, buildBodDocument, tableValue } from '../src/lib/bodOutput';
+import {
+  distributionFilename,
+  distributionReportDocx,
+  distributionReportMarkdown,
+  distributionReportPdf,
+} from '../src/lib/distributionDownload';
 import { buildDistributionReport, distributionReportHtml } from '../src/lib/distributionReport';
 import type { RackTypeMatrix, SiteBod } from '../src/types/models';
 
@@ -474,5 +480,33 @@ eq(
   'package filename uses the project name',
 );
 assert(!doc.filename.startsWith('HBR1'), 'word filename is not taken from the site code');
+
+const fullReport = buildDistributionReport(filled, { keepEmpty: true });
+eq(distributionFilename(fullReport, 'pdf'), 'Harbor_Hall_BoD-distribution-report.pdf', 'pdf name');
+eq(distributionFilename(fullReport, 'docx'), 'Harbor_Hall_BoD-distribution-report.docx', 'report word name');
+eq(distributionFilename(fullReport, 'md'), 'Harbor_Hall_BoD-distribution-report.md', 'markdown name');
+assert(!distributionFilename(fullReport, 'pdf').startsWith('HBR1'), 'download name is not the site code');
+const markdown = distributionReportMarkdown(fullReport);
+const cfmLine = markdown.split('\n').find((line) => line.startsWith('**CFM requirements:**'));
+eq(cfmLine, '**CFM requirements:** ', 'blank CFM stays in the markdown structure');
+assert(markdown.includes('**Softgate count:**'), 'markdown lists softgate count');
+assert(markdown.includes('**Inlet temperature:**'), 'markdown lists inlet temperature');
+const subnetDownload = distributionReportMarkdown(
+  buildDistributionReport(subnetSite, { keepEmpty: true }),
+);
+assert(subnetDownload.includes('| N/A |  |  |'), 'markdown keeps an N/A subnet line and blank cells');
+assert(subnetDownload.includes('Device'), 'markdown keeps the backend device column');
+assert(subnetDownload.includes('10.2.0.0/24'), 'markdown keeps a filled subnet');
+assert(!subnetDownload.includes('10.1.0.0/24'), 'markdown hides the stored subnet on an N/A line');
+const reportDocx = await distributionReportDocx(fullReport);
+assert(reportDocx[0] === 0x50 && reportDocx[1] === 0x4b, 'distribution word is a docx zip');
+const reportPdf = await distributionReportPdf(fullReport);
+assert(
+  reportPdf[0] === 0x25 && reportPdf[1] === 0x50 && reportPdf[2] === 0x44 && reportPdf[3] === 0x46,
+  'distribution pdf header',
+);
+const { PDFDocument } = await import('pdf-lib');
+const loadedPdf = await PDFDocument.load(reportPdf);
+assert(loadedPdf.getPageCount() >= 1, 'distribution pdf has a page');
 
 console.log(`ok ${doc.filename} ${bytes.length} bytes`);
