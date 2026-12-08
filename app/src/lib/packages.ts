@@ -60,7 +60,7 @@ const PACKAGE_META: Record<PackageId, { title: string; audience: string; slug: s
 };
 
 function safeName(site: SiteBod): string {
-  return (site.siteCode || site.name || site.id).replace(/[^\w.-]+/g, '_');
+  return (site.name || site.siteCode || site.id).replace(/[^\w.-]+/g, '_');
 }
 
 function text(value: string | undefined): string {

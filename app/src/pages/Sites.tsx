@@ -29,7 +29,7 @@ export function Sites() {
   function downloadDocx(s: (typeof siteBods)[number]) {
     void downloadSiteArtifact(
       s.id,
-      s.artifactFileName || `${s.siteCode || s.name || 'site'}.docx`,
+      s.artifactFileName || `${s.name || s.siteCode || 'site'}.docx`,
     ).catch((err) => {
       alert(err instanceof Error ? err.message : 'Could not download the file');
     });
@@ -147,7 +147,7 @@ export function Sites() {
                   <button
                     type="button"
                     className="btn"
-                    onClick={() => exportOne(s.id, s.siteCode || s.name)}
+                    onClick={() => exportOne(s.id, s.name || s.siteCode)}
                   >
                     Export JSON
                   </button>

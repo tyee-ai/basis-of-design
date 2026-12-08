@@ -94,7 +94,7 @@ function pair(label: string, value: string): BodCell[] {
 }
 
 function safeName(site: SiteBod): string {
-  return (site.siteCode || site.name || site.id || 'site').replace(/[^\w.-]+/g, '_');
+  return (site.name || site.siteCode || site.id || 'site').replace(/[^\w.-]+/g, '_');
 }
 
 function coolingText(mode: string): string {

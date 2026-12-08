@@ -143,7 +143,7 @@ function pushSection(
 }
 
 function safeName(site: SiteBod): string {
-  return (site.siteCode || site.name || site.id).replace(/[^\w.-]+/g, '_');
+  return (site.name || site.siteCode || site.id).replace(/[^\w.-]+/g, '_');
 }
 
 function labelFromKey(key: string): string {
