@@ -93,6 +93,10 @@ function migrateNetris(raw: unknown): NetrisPlan {
     version: textField(row.version),
     deployment: choiceField<NetrisDeployment>(row.deployment, NETRIS_DEPLOYMENTS),
     controllerCount: countField(row.controllerCount),
+    softgateCount:
+      typeof row.softgateCount === 'number' && Number.isFinite(row.softgateCount)
+        ? row.softgateCount
+        : null,
     placement: textField(row.placement),
     notes: textField(row.notes),
   };
@@ -271,6 +275,7 @@ function migrateSiteBods(siteBods: SiteBod[]): SiteBod[] {
       cduTopology,
       ...readSiteCoolingFields(s),
       cpu: {
+        notApplicable: s.cpu?.notApplicable === true,
         nodeCount:
           typeof s.cpu?.nodeCount === 'number' && Number.isFinite(s.cpu.nodeCount)
             ? s.cpu.nodeCount
@@ -284,6 +289,7 @@ function migrateSiteBods(siteBods: SiteBod[]): SiteBod[] {
         notes: textField(s.cpu?.notes),
       },
       storage: {
+        notApplicable: s.storage?.notApplicable === true,
         nodeCount:
           typeof s.storage?.nodeCount === 'number' && Number.isFinite(s.storage.nodeCount)
             ? s.storage.nodeCount

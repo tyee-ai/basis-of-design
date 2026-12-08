@@ -2,6 +2,7 @@ import { defaultStandards } from '../data/seed';
 import { canonicalRailFor, gpuMath, siteRailFor } from './gpuPlatform';
 import { httpUrlField } from './httpUrl';
 import {
+  BACKEND_SUBNET_ROLES,
   EDGE_SCOPES,
   NETRIS_DEPLOYMENTS,
   OEM_ODM_OPTIONS,
@@ -92,6 +93,10 @@ function rackQuantityText(value: unknown): string {
   if (value === 'N/A') return 'N/A';
   if (typeof value === 'number' && Number.isFinite(value)) return String(value);
   return '0';
+}
+
+function markedNa(value: unknown): boolean {
+  return value === true;
 }
 
 function text(value: unknown): string {
@@ -310,6 +315,13 @@ function choiceState(value: unknown, options: readonly string[]): FieldState {
   return options.includes(raw) ? 'valid' : 'invalid';
 }
 
+/** 0 is a real count. A fraction or a negative value does not match. Missing stays empty. */
+function nonNegativeIntState(value: unknown): FieldState {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return 'empty';
+  if (!Number.isInteger(value) || value < 0) return 'invalid';
+  return 'valid';
+}
+
 /** 0 is unset. A negative value, or a value under the minimum, does not match. */
 function minCountState(value: unknown, minimum: number): FieldState {
   if (typeof value !== 'number' || !Number.isFinite(value) || value === 0) return 'empty';
@@ -356,30 +368,42 @@ function vlanOk(value: string): boolean {
   return id >= 1 && id <= 4094;
 }
 
-function subnetLineState(line: SubnetVlanLine | undefined): FieldState {
+function subnetLineState(line: SubnetVlanLine | undefined, backend: boolean): FieldState {
   const subnet = text(line?.subnet).trim();
   const vlan = text(line?.vlan).trim();
-  if (!subnet && !vlan) return 'empty';
+  const role = text(line?.role).trim();
+  if (!subnet && !vlan && !(backend && role)) return 'empty';
   if (!subnet || !vlan || !ipv4Cidr(subnet) || !vlanOk(vlan)) return 'invalid';
+  if (backend && !(BACKEND_SUBNET_ROLES as readonly string[]).includes(role)) return 'invalid';
   return 'valid';
 }
 
-function subnetGroupState(lines: SubnetVlanLine[] | undefined): FieldState {
-  const present = (lines ?? []).map(subnetLineState).filter((state) => state !== 'empty');
+function subnetGroupState(lines: SubnetVlanLine[] | undefined, backend: boolean): FieldState {
+  const present = (lines ?? [])
+    .map((line) => subnetLineState(line, backend))
+    .filter((state) => state !== 'empty');
   if (present.length === 0) return 'empty';
   return present.every((state) => state === 'valid') ? 'valid' : 'invalid';
 }
 
-function subnetGroupProblem(label: string, lines: SubnetVlanLine[] | undefined): string {
+function subnetGroupProblem(
+  label: string,
+  lines: SubnetVlanLine[] | undefined,
+  backend: boolean,
+): string {
   for (const line of lines ?? []) {
     const subnet = text(line?.subnet).trim();
     const vlan = text(line?.vlan).trim();
-    if (!subnet && !vlan) continue;
+    const role = text(line?.role).trim();
+    if (!subnet && !vlan && !(backend && role)) continue;
     if (!subnet || !vlan) return `${label} needs both an IP subnet and a VLAN.`;
     if (!ipv4Cidr(subnet)) {
       return `${label} subnet must be an IPv4 CIDR, such as 10.0.0.0/24.`;
     }
     if (!vlanOk(vlan)) return `${label} VLAN must be a number from 1 to 4094.`;
+    if (backend && !(BACKEND_SUBNET_ROLES as readonly string[]).includes(role)) {
+      return 'Backend device must be iDRAC, PDU, or Switches.';
+    }
   }
   return `${label} needs an IP subnet and a VLAN.`;
 }
@@ -600,39 +624,49 @@ export function evaluateSite(
   const eastWestOptics = transceivers?.eastWest;
   const managementOptics = transceivers?.management;
   const transceiverProblems: string[] = [];
+  const northSouthNa = markedNa(northSouthOptics?.notApplicable);
+  const eastWestNa = markedNa(eastWestOptics?.notApplicable);
   const transceiverStates = [
-    transceiverQuantity(
-      'North-South host to leaf',
-      northSouthOptics?.hostToLeaf,
-      transceiverProblems,
-    ),
-    transceiverQuantity(
-      'North-South leaf to spine',
-      northSouthOptics?.leafToSpine,
-      transceiverProblems,
-    ),
-    transceiverQuantity(
-      'North-South spine to edge',
-      northSouthOptics?.spineToEdge,
-      transceiverProblems,
-    ),
-    transceiverOptic('North-South', northSouthOptics?.opticType, transceiverProblems),
-    transceiverQuantity(
-      'East-West host to leaf',
-      eastWestOptics?.hostToLeaf,
-      transceiverProblems,
-    ),
-    transceiverQuantity(
-      'East-West leaf to spine',
-      eastWestOptics?.leafToSpine,
-      transceiverProblems,
-    ),
-    transceiverQuantity(
-      'East-West spine to superspine',
-      eastWestOptics?.spineToSuperspine,
-      transceiverProblems,
-    ),
-    transceiverOptic('East-West', eastWestOptics?.opticType, transceiverProblems),
+    ...(northSouthNa
+      ? (['valid'] as FieldState[])
+      : [
+          transceiverQuantity(
+            'North-South host to leaf',
+            northSouthOptics?.hostToLeaf,
+            transceiverProblems,
+          ),
+          transceiverQuantity(
+            'North-South leaf to spine',
+            northSouthOptics?.leafToSpine,
+            transceiverProblems,
+          ),
+          transceiverQuantity(
+            'North-South spine to edge',
+            northSouthOptics?.spineToEdge,
+            transceiverProblems,
+          ),
+          transceiverOptic('North-South', northSouthOptics?.opticType, transceiverProblems),
+        ]),
+    ...(eastWestNa
+      ? (['valid'] as FieldState[])
+      : [
+          transceiverQuantity(
+            'East-West host to leaf',
+            eastWestOptics?.hostToLeaf,
+            transceiverProblems,
+          ),
+          transceiverQuantity(
+            'East-West leaf to spine',
+            eastWestOptics?.leafToSpine,
+            transceiverProblems,
+          ),
+          transceiverQuantity(
+            'East-West spine to superspine',
+            eastWestOptics?.spineToSuperspine,
+            transceiverProblems,
+          ),
+          transceiverOptic('East-West', eastWestOptics?.opticType, transceiverProblems),
+        ]),
     transceiverQuantity(
       'Management switch to management aggregation',
       managementOptics?.switchToAggregation,
@@ -640,51 +674,70 @@ export function evaluateSite(
     ),
   ];
   const transceiverPass = [
-    `North-South ${count(northSouthOptics?.hostToLeaf)}/${count(northSouthOptics?.leafToSpine)}/${count(northSouthOptics?.spineToEdge)} ${text(northSouthOptics?.opticType)}`,
-    `East-West ${count(eastWestOptics?.hostToLeaf)}/${count(eastWestOptics?.leafToSpine)}/${count(eastWestOptics?.spineToSuperspine)} ${text(eastWestOptics?.opticType)}`,
+    northSouthNa
+      ? 'North-South N/A'
+      : `North-South ${count(northSouthOptics?.hostToLeaf)}/${count(northSouthOptics?.leafToSpine)}/${count(northSouthOptics?.spineToEdge)} ${text(northSouthOptics?.opticType)}`,
+    eastWestNa
+      ? 'East-West N/A'
+      : `East-West ${count(eastWestOptics?.hostToLeaf)}/${count(eastWestOptics?.leafToSpine)}/${count(eastWestOptics?.spineToSuperspine)} ${text(eastWestOptics?.opticType)}`,
     `Management ${count(managementOptics?.switchToAggregation)}`,
   ].join(' · ');
 
   const subnetProblems: string[] = [];
   const subnetStates = SUBNET_VLAN_GROUPS.map((group) => {
     const lines = site.subnetVlans?.[group.key];
-    const state = subnetGroupState(lines);
-    return keep(state, subnetProblems, subnetGroupProblem(group.label, lines));
+    const backend = group.key === 'backend';
+    const state = subnetGroupState(lines, backend);
+    return keep(state, subnetProblems, subnetGroupProblem(group.label, lines, backend));
   });
 
   const cpu = site.cpu;
   const storage = site.storage;
+  const cpuNa = markedNa(cpu?.notApplicable);
+  const storageNa = markedNa(storage?.notApplicable);
   const cpuStorageProblems: string[] = [];
-  const cpuStorageStates = [
-    keep(minCountState(cpu?.nodeCount, 1), cpuStorageProblems, 'CPU nodes are required.'),
-    keep(
-      minCountState(cpu?.rackCount, 1),
-      cpuStorageProblems,
-      'CPU racks are required when CPU nodes are set.',
-    ),
-    keep(textState(cpu?.vendor), cpuStorageProblems, 'CPU vendor is required.'),
-    keep(
-      textState(cpu?.currentStandardVersion),
-      cpuStorageProblems,
-      'CPU current standard version is required.',
-    ),
-    keep(minCountState(storage?.nodeCount, 1), cpuStorageProblems, 'Storage nodes are required.'),
-    keep(
-      minCountState(storage?.rackCount, 1),
-      cpuStorageProblems,
-      'Storage racks are required when storage nodes are set.',
-    ),
-    keep(
-      positiveState(storage?.capacityPb),
-      cpuStorageProblems,
-      'Total storage in PB is required when storage nodes are set.',
-    ),
-    keep(textState(storage?.vendor), cpuStorageProblems, 'Storage vendor is required.'),
-    keep(
-      textState(storage?.currentStandardVersion),
-      cpuStorageProblems,
-      'Storage current standard version is required.',
-    ),
+  const cpuStorageStates: FieldState[] = [
+    ...(cpuNa
+      ? (['valid'] as FieldState[])
+      : [
+          keep(minCountState(cpu?.nodeCount, 1), cpuStorageProblems, 'CPU nodes are required.'),
+          keep(
+            minCountState(cpu?.rackCount, 1),
+            cpuStorageProblems,
+            'CPU racks are required when CPU nodes are set.',
+          ),
+          keep(textState(cpu?.vendor), cpuStorageProblems, 'CPU vendor is required.'),
+          keep(
+            textState(cpu?.currentStandardVersion),
+            cpuStorageProblems,
+            'CPU current standard version is required.',
+          ),
+        ]),
+    ...(storageNa
+      ? (['valid'] as FieldState[])
+      : [
+          keep(
+            minCountState(storage?.nodeCount, 1),
+            cpuStorageProblems,
+            'Storage nodes are required.',
+          ),
+          keep(
+            minCountState(storage?.rackCount, 1),
+            cpuStorageProblems,
+            'Storage racks are required when storage nodes are set.',
+          ),
+          keep(
+            positiveState(storage?.capacityPb),
+            cpuStorageProblems,
+            'Total storage in PB is required when storage nodes are set.',
+          ),
+          keep(textState(storage?.vendor), cpuStorageProblems, 'Storage vendor is required.'),
+          keep(
+            textState(storage?.currentStandardVersion),
+            cpuStorageProblems,
+            'Storage current standard version is required.',
+          ),
+        ]),
   ];
 
   const edge = site.edgeNetwork;
@@ -694,6 +747,10 @@ export function evaluateSite(
   const rackStates: FieldState[] = [];
   for (const [key, label] of RACK_LINE_KEYS) {
     const line = rackLines?.[key];
+    if (markedNa(line?.notApplicable)) {
+      rackStates.push('valid', 'valid', 'valid');
+      continue;
+    }
     const quantity = line?.quantity;
     const quantityState: FieldState =
       quantity === 'N/A' ||
@@ -783,7 +840,6 @@ export function evaluateSite(
     ),
     ...liquidCoolingStates,
     keep(textState(site.airInletTemperature), coolingProblems, 'Air inlet temperature is required.'),
-    keep(textState(site.airCfmRequirements), coolingProblems, 'Air CFM requirements are required.'),
   ];
 
   const checks: DesignCheck[] = [
@@ -847,7 +903,7 @@ export function evaluateSite(
       'cpu-storage',
       'CPU & storage',
       cpuStorageStates,
-      `CPU ${count(cpu?.nodeCount)} nodes · storage ${count(storage?.capacityPb)} PB`,
+      `CPU ${cpuNa ? 'N/A' : `${count(cpu?.nodeCount)} nodes`} · storage ${storageNa ? 'N/A' : `${count(storage?.capacityPb)} PB`}`,
       cpuStorageProblems,
     ),
     scopedSection(
@@ -879,9 +935,25 @@ export function evaluateSite(
           state: minCountState(netris?.controllerCount, 1),
           problem: 'Netris controller count must be at least 1.',
         },
+        {
+          state: nonNegativeIntState(netris?.softgateCount),
+          problem:
+            nonNegativeIntState(netris?.softgateCount) === 'invalid'
+              ? 'Netris softgate count must be a whole number of 0 or more.'
+              : 'Netris softgate count is required.',
+        },
         { state: textState(netris?.placement), problem: 'Netris placement is required.' },
       ],
-      `${text(netris?.scope).trim()} · ${text(netris?.version).trim()}`,
+      [
+        text(netris?.scope).trim(),
+        text(netris?.version).trim(),
+        typeof netris?.softgateCount === 'number' && Number.isFinite(netris.softgateCount)
+          ? `${netris.softgateCount} softgates`
+          : '',
+        text(netris?.placement).trim(),
+      ]
+        .filter(Boolean)
+        .join(' · '),
     ),
     sectionCheck(
       'racks',
@@ -889,8 +961,16 @@ export function evaluateSite(
       rackStates,
       [
         `Racks cooling ${text(rackLines?.cooling).trim()}`,
-        `East-West network ${rackQuantityText(rackLines?.eastWestNetwork?.quantity)}`,
-        `North-South network ${rackQuantityText(rackLines?.northSouthNetwork?.quantity)}`,
+        `East-West network ${
+          markedNa(rackLines?.eastWestNetwork?.notApplicable)
+            ? 'N/A'
+            : rackQuantityText(rackLines?.eastWestNetwork?.quantity)
+        }`,
+        `North-South network ${
+          markedNa(rackLines?.northSouthNetwork?.notApplicable)
+            ? 'N/A'
+            : rackQuantityText(rackLines?.northSouthNetwork?.quantity)
+        }`,
       ].join(' · '),
       rackProblems,
     ),

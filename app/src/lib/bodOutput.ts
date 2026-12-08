@@ -737,30 +737,65 @@ function rackBlocks(site: SiteBod, rack: RackTypeMatrix | undefined, counts: Ins
   ];
 }
 
+function planeValue(notApplicable: boolean | undefined, value: string): string {
+  return notApplicable ? 'N/A' : value;
+}
+
 function transceiverBlocks(site: SiteBod): BodBlock[] {
   const plan = site.transceivers;
   const northSouth = plan?.northSouth;
   const eastWest = plan?.eastWest;
   const management = plan?.management;
+  const netris = site.netris;
   return [
     heading(2, '6.2 Transceivers'),
     para(
-      'North-South, East-West, and management-network transceiver quantities for this site. Optic type is MMF or SMF. A blank cell is not stored on the record.',
+      'North-South, East-West, and management-network transceiver quantities for this site. Optic type is MMF or SMF. N/A on a plane is a stored response. A blank cell is not stored on the record.',
     ),
     table([
       pair('Field', 'This site'),
-      pair('North-South quantity host to leaf', storedNumber(northSouth?.hostToLeaf)),
-      pair('North-South quantity leaf to spine', storedNumber(northSouth?.leafToSpine)),
-      pair('North-South quantity spine to edge', storedNumber(northSouth?.spineToEdge)),
-      pair('North-South optic type', text(northSouth?.opticType)),
-      pair('East-West quantity host to leaf', storedNumber(eastWest?.hostToLeaf)),
-      pair('East-West quantity leaf to spine', storedNumber(eastWest?.leafToSpine)),
-      pair('East-West quantity spine to superspine', storedNumber(eastWest?.spineToSuperspine)),
-      pair('East-West optic type', text(eastWest?.opticType)),
+      pair(
+        'North-South quantity host to leaf',
+        planeValue(northSouth?.notApplicable, storedNumber(northSouth?.hostToLeaf)),
+      ),
+      pair(
+        'North-South quantity leaf to spine',
+        planeValue(northSouth?.notApplicable, storedNumber(northSouth?.leafToSpine)),
+      ),
+      pair(
+        'North-South quantity spine to edge',
+        planeValue(northSouth?.notApplicable, storedNumber(northSouth?.spineToEdge)),
+      ),
+      pair(
+        'North-South optic type',
+        planeValue(northSouth?.notApplicable, text(northSouth?.opticType)),
+      ),
+      pair(
+        'East-West quantity host to leaf',
+        planeValue(eastWest?.notApplicable, storedNumber(eastWest?.hostToLeaf)),
+      ),
+      pair(
+        'East-West quantity leaf to spine',
+        planeValue(eastWest?.notApplicable, storedNumber(eastWest?.leafToSpine)),
+      ),
+      pair(
+        'East-West quantity spine to superspine',
+        planeValue(eastWest?.notApplicable, storedNumber(eastWest?.spineToSuperspine)),
+      ),
+      pair('East-West optic type', planeValue(eastWest?.notApplicable, text(eastWest?.opticType))),
       pair(
         'Management network quantity management switch to management aggregation',
         storedNumber(management?.switchToAggregation),
       ),
+    ]),
+    heading(2, '6.3 Netris'),
+    para(
+      'Netris control plane for this site. Softgate count and placement are stored with the site. A blank cell was not entered.',
+    ),
+    table([
+      pair('Field', 'This site'),
+      pair('Softgate count', storedNumber(netris?.softgateCount)),
+      pair('Placement', text(netris?.placement)),
     ]),
   ];
 }
