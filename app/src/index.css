@@ -416,6 +416,29 @@ p {
   background: var(--accent-deep);
 }
 
+.download-format {
+  font: inherit;
+  font-weight: 600;
+  color: #fff;
+  background: var(--accent);
+  border: 1px solid var(--accent-deep);
+  border-radius: var(--radius);
+  padding: 0.5rem 0.75rem;
+  cursor: pointer;
+}
+
+.download-format:hover,
+.download-format:focus {
+  background: var(--accent-deep);
+  outline: none;
+}
+
+.download-format option {
+  color: var(--ink);
+  background: #fff;
+  font-weight: 500;
+}
+
 .btn-ghost {
   background: transparent;
 }
