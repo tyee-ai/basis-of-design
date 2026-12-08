@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import base64
+import io
 import json
 import os
 import tempfile
@@ -11,6 +12,7 @@ import threading
 import unittest
 import urllib.error
 import urllib.request
+import zipfile
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
@@ -1442,6 +1444,179 @@ class StoreTests(unittest.TestCase):
         scope_row = next(row for row in scope if row["id"] == "project-scope")
         self.assertIn("Target use", scope_row["detail"])
 
+    def _files(self, root: Path) -> dict[str, bytes]:
+        found: dict[str, bytes] = {}
+        for path in root.rglob("*"):
+            if path.is_symlink() or not path.is_file():
+                continue
+            found[str(path.relative_to(root))] = path.read_bytes()
+        return found
+
+    def _assert_outside_unchanged(self, before: dict[str, bytes], after: dict[str, bytes], site_id: str) -> None:
+        prefix = f"site-bods/{site_id}/"
+        for key, data in before.items():
+            if key.startswith(prefix):
+                continue
+            self.assertIn(key, after, key)
+            self.assertEqual(after[key], data, key)
+        for key in after:
+            if key.startswith(prefix):
+                continue
+            self.assertIn(key, before, key)
+
+    def _assert_name_absent(self, folder: Path, old: str) -> None:
+        needle = old.encode("utf-8")
+        for path in folder.rglob("*"):
+            self.assertNotIn(needle, str(path.relative_to(folder)).encode("utf-8"))
+            if path.is_file() and not path.is_symlink():
+                self.assertNotIn(needle, path.read_bytes(), str(path))
+
+    def test_rename_clears_stored_name_and_leaves_other_data(self) -> None:
+        old = "Cedar Ridge BoD"
+        new = "Northwind Platform"
+        site_id = "bod-rename1"
+        other_id = "bod-other1"
+        docx = io.BytesIO()
+        with zipfile.ZipFile(docx, "w") as archive:
+            archive.writestr(
+                "word/document.xml",
+                '<?xml version="1.0"?><w:document><w:t>Project Cedar Ridge BoD</w:t>'
+                "<w:t>Cedar &amp; Ridge stays</w:t></w:document>",
+            )
+            archive.writestr("word/Cedar_Ridge_BoD-note.xml", "<note>Cedar Ridge BoD</note>")
+        artifact = docx.getvalue()
+        self.store.upsert(
+            site_id,
+            {
+                "id": site_id,
+                "name": old,
+                "siteCode": "CRB",
+                "notes": f"Brief for {old}",
+                "artifactFileName": f"{old}-basis-of-design.docx",
+                "artifactMimeType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                "artifactBody": f"# {old}\n",
+                "artifactBinaryBase64": base64.b64encode(artifact).decode("ascii"),
+            },
+            artifact=base64.b64encode(artifact).decode("ascii"),
+            rack={"id": f"rack-{site_id}", "siteBodId": site_id, "siteLabel": old, "cells": {}},
+        )
+        self.store.upsert(
+            other_id,
+            {
+                "id": other_id,
+                "name": "Other Harbor",
+                "notes": f"Leave {old} in this other site",
+                "artifactBinaryBase64": "",
+            },
+            artifact="",
+            rack=None,
+        )
+        folder = Path(self.tmp.name) / "site-bods" / site_id
+        report_name = "Cedar_Ridge_BoD-distribution-report.html"
+        (folder / report_name).write_text(
+            f"<h1>{old}</h1><p>File {report_name}</p>",
+            encoding="utf-8",
+        )
+        saved_docx = folder / "Cedar_Ridge_BoD-basis-of-design.docx"
+        saved_docx.write_bytes(artifact)
+        nested = folder / old
+        nested.mkdir()
+        (nested / "note.txt").write_text(f"copy of {old}\n", encoding="utf-8")
+        data_root = Path(self.tmp.name)
+        (data_root / "keep-me.txt").write_text(f"do not delete {old}\n", encoding="utf-8")
+        (data_root / "equipment-catalog.json").write_text(
+            json.dumps({"items": [], "note": old}) + "\n",
+            encoding="utf-8",
+        )
+        before = self._files(data_root)
+
+        saved = self.store.rename(site_id, f"  {new}  ")
+
+        after = self._files(data_root)
+        self._assert_outside_unchanged(before, after, site_id)
+        self._assert_name_absent(folder, old)
+        self._assert_name_absent(folder, "Cedar_Ridge_BoD")
+        self.assertEqual(saved["siteBod"]["name"], new)
+        self.assertEqual(saved["siteBod"]["id"], site_id)
+        self.assertEqual(saved["siteBod"]["siteCode"], "CRB")
+        self.assertEqual(saved["siteBod"]["notes"], f"Brief for {new}")
+        self.assertEqual(saved["siteBod"]["artifactFileName"], f"{new}-basis-of-design.docx")
+        self.assertEqual(saved["siteBod"]["artifactBody"], f"# {new}\n")
+        self.assertEqual(saved["rackMatrix"]["siteLabel"], new)
+        self.assertEqual(saved["rackMatrix"]["siteBodId"], site_id)
+        record = json.loads((folder / "record.json").read_text(encoding="utf-8"))
+        self.assertEqual(record["name"], new)
+        self.assertNotIn(old, json.dumps(record))
+        renamed_report = folder / "Northwind_Platform-distribution-report.html"
+        self.assertTrue(renamed_report.is_file())
+        self.assertFalse((folder / report_name).exists())
+        self.assertIn(new, renamed_report.read_text(encoding="utf-8"))
+        renamed_docx = folder / "Northwind_Platform-basis-of-design.docx"
+        self.assertTrue(renamed_docx.is_file())
+        self.assertFalse(saved_docx.exists())
+        with zipfile.ZipFile(renamed_docx) as archive:
+            xml = archive.read("word/document.xml").decode("utf-8")
+            self.assertIn(new, xml)
+            self.assertNotIn(old, xml)
+            names = archive.namelist()
+        self.assertTrue(any(name.startswith("word/Northwind_Platform-note") for name in names))
+        self.assertFalse((folder / old).exists())
+        self.assertTrue((folder / new / "note.txt").is_file())
+        self.assertIn(new, (folder / new / "note.txt").read_text(encoding="utf-8"))
+        other = json.loads((data_root / "site-bods" / other_id / "record.json").read_text(encoding="utf-8"))
+        self.assertIn(old, other["notes"])
+        self.assertEqual((data_root / "keep-me.txt").read_text(encoding="utf-8"), f"do not delete {old}\n")
+        index = json.loads((data_root / "site-bods" / "index.json").read_text(encoding="utf-8"))
+        self.assertEqual(index["ids"], [site_id, other_id])
+
+    def test_rename_without_generated_files(self) -> None:
+        site_id = "bod-rename-empty"
+        self.store.upsert(
+            site_id,
+            {"id": site_id, "name": "Amber Field", "siteCode": "AMB", "artifactBinaryBase64": ""},
+            artifact="",
+            rack=None,
+        )
+        folder = Path(self.tmp.name) / "site-bods" / site_id
+        self.assertEqual(sorted(path.name for path in folder.iterdir()), ["record.json"])
+        data_root = Path(self.tmp.name)
+        (data_root / "keep-me.txt").write_text("leave this\n", encoding="utf-8")
+        before = self._files(data_root)
+        saved = self.store.rename(site_id, "Northwind Platform")
+        after = self._files(data_root)
+        self._assert_outside_unchanged(before, after, site_id)
+        self.assertEqual(sorted(path.name for path in folder.iterdir()), ["record.json"])
+        self.assertFalse((folder / "artifact").exists())
+        self.assertEqual(saved["siteBod"]["name"], "Northwind Platform")
+        self.assertEqual(saved["siteBod"]["siteCode"], "AMB")
+        self.assertIsNone(saved["rackMatrix"])
+        self._assert_name_absent(folder, "Amber Field")
+        with self.assertRaises(SiteBodError) as blank:
+            self.store.rename(site_id, "   ")
+        self.assertEqual(str(blank.exception), "name_required")
+        self.assertEqual(
+            json.loads((folder / "record.json").read_text(encoding="utf-8"))["name"],
+            "Northwind Platform",
+        )
+        with self.assertRaises(SiteBodError) as missing:
+            self.store.rename("bod-missing", "Somewhere Else")
+        self.assertEqual(missing.exception.status, 404)
+        self.assertTrue((data_root / "keep-me.txt").is_file())
+
+    def test_rename_same_name_does_not_rewrite(self) -> None:
+        site_id = "bod-rename-same"
+        self.store.upsert(
+            site_id,
+            {"id": site_id, "name": "Amber Field", "artifactBinaryBase64": ""},
+            artifact="",
+            rack=None,
+        )
+        record_path = Path(self.tmp.name) / "site-bods" / site_id / "record.json"
+        before = record_path.read_bytes()
+        saved = self.store.rename(site_id, "Amber Field")
+        self.assertEqual(saved["siteBod"]["name"], "Amber Field")
+        self.assertEqual(record_path.read_bytes(), before)
+
 
 class ApiTests(unittest.TestCase):
     def setUp(self) -> None:
@@ -1545,6 +1720,43 @@ class ApiTests(unittest.TestCase):
                 headers={"Content-Type": "application/json"},
             )
         self.assertEqual(ctx.exception.code, 400)
+
+    def test_rename_route(self) -> None:
+        site_id = "bod-http-rename"
+        body = json.dumps(
+            {
+                "siteBod": {
+                    "id": site_id,
+                    "name": "Cedar Ridge BoD",
+                    "siteCode": "CRB",
+                    "notes": "Brief for Cedar Ridge BoD",
+                    "artifactFileName": "Cedar_Ridge_BoD-basis-of-design.docx",
+                    "artifactBinaryBase64": "",
+                }
+            }
+        ).encode("utf-8")
+        with self._open(
+            self.base + f"/api/site-bods/{site_id}",
+            data=body,
+            method="PUT",
+            headers={"Content-Type": "application/json"},
+        ) as res:
+            self.assertEqual(res.status, 200)
+        renamed = json.dumps({"name": "Northwind Platform"}).encode("utf-8")
+        with self._open(
+            self.base + f"/api/site-bods/{site_id}/rename",
+            data=renamed,
+            method="POST",
+            headers={"Content-Type": "application/json"},
+        ) as res:
+            saved = json.loads(res.read().decode("utf-8"))
+        self.assertEqual(saved["siteBod"]["name"], "Northwind Platform")
+        self.assertEqual(saved["siteBod"]["notes"], "Brief for Northwind Platform")
+        self.assertEqual(saved["siteBod"]["artifactFileName"], "Northwind_Platform-basis-of-design.docx")
+        record = (Path(self.tmp.name) / "site-bods" / site_id / "record.json").read_text(encoding="utf-8")
+        self.assertNotIn("Cedar Ridge BoD", record)
+        self.assertNotIn("Cedar_Ridge_BoD", record)
+        self.assertIn("Northwind Platform", record)
 
 
 if __name__ == "__main__":

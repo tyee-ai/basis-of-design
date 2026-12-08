@@ -91,6 +91,11 @@ export function useStoreActions() {
       await repo.deleteSiteBod(id);
       publish();
     },
+    renameSiteBod: async (id: string, name: string) => {
+      const result = await repo.renameSiteBod(id, name);
+      publish();
+      return result;
+    },
     saveRackMatrix: async (m: Parameters<typeof repo.saveRackMatrix>[0]) => {
       const result = await repo.saveRackMatrix(m);
       publish();

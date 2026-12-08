@@ -28,6 +28,7 @@ _store: SiteBodStore | None = None
 _SITE_ID = re.compile(r"^/api/site-bods/([^/]+)$")
 _SITE_ARTIFACT = re.compile(r"^/api/site-bods/([^/]+)/artifact$")
 _SITE_RACK = re.compile(r"^/api/site-bods/([^/]+)/rack$")
+_SITE_RENAME = re.compile(r"^/api/site-bods/([^/]+)/rename$")
 
 
 def configure_store(store: SiteBodStore) -> None:
@@ -404,6 +405,15 @@ class Handler(BaseHTTPRequestHandler):
                     body.get("rackMatrices", []),
                 )
                 self._json(status, snap)
+            except Exception as exc:
+                self._site_error(exc)
+            return
+        rename = _SITE_RENAME.match(path)
+        if rename:
+            try:
+                body = self._read_json_strict()
+                saved = get_store().rename(unquote(rename.group(1)), body.get("name"))
+                self._json(200, saved)
             except Exception as exc:
                 self._site_error(exc)
             return
