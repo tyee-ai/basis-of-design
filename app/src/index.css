@@ -359,6 +359,28 @@ p {
   max-width: 100%;
 }
 
+.rename-site {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-items: center;
+}
+
+.rename-site input {
+  font: inherit;
+  color: var(--ink);
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 0.45rem 0.65rem;
+  min-width: 12rem;
+}
+
+.rename-site input:focus {
+  outline: 2px solid var(--accent-soft);
+  border-color: var(--accent);
+}
+
 .btn {
   appearance: none;
   border: 1px solid var(--line-strong);

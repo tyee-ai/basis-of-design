@@ -9,11 +9,14 @@ JSON or Markdown.
 from __future__ import annotations
 
 import base64
+import io
 import json
 import os
 import re
 import shutil
 import threading
+import zipfile
+from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -184,6 +187,110 @@ class SiteBodStore:
                 shutil.rmtree(folder)
             ids = [i for i in self._load_index() if i != site_id]
             self._write_index(ids)
+
+    def rename(self, site_id: str, new_name: object) -> dict:
+        """Set the site project name and remove the previous name from this site's files.
+
+        Other sites, the index, and the rest of the data directory are left in place.
+        A site with no generated Word or report files is still renamed.
+        """
+        with self._lock:
+            self._check_id(site_id)
+            if not isinstance(new_name, str):
+                raise SiteBodError("name_required")
+            cleaned = new_name.strip()
+            if not cleaned:
+                raise SiteBodError("name_required")
+            if len(cleaned) > 200 or any(ord(char) < 32 for char in cleaned):
+                raise SiteBodError("rename_invalid")
+            folder = self._folder(site_id)
+            record_path = folder / "record.json"
+            if not record_path.is_file():
+                raise SiteBodError("not_found", 404)
+            record = self._read_json(record_path)
+            if not isinstance(record, dict):
+                raise SiteBodError("record_invalid", 500)
+            old_name = record.get("name") if isinstance(record.get("name"), str) else ""
+            if old_name == cleaned:
+                return self._one(site_id)
+
+            pairs = _name_replacements(old_name, cleaned)
+            files, renames = self._rename_plan(folder, pairs)
+            scrubbed = _replace_json_value(record, pairs)
+            if not isinstance(scrubbed, dict):
+                raise SiteBodError("record_invalid", 500)
+            scrubbed["name"] = cleaned
+            scrubbed["updatedAt"] = _now_iso()
+            prepared = _prepare_record(scrubbed, site_id)
+            prepared["name"] = cleaned
+            prepared["id"] = site_id
+            record_bytes = json.dumps(prepared, indent=2).encode("utf-8") + b"\n"
+
+            updates: list[tuple[Path, bytes]] = []
+            for path in files:
+                if path.resolve() == record_path.resolve():
+                    continue
+                data = path.read_bytes()
+                updated = _scrub_bytes(path, data, pairs)
+                if updated != data:
+                    updates.append((path, updated))
+            updates.append((record_path, record_bytes))
+            for path, payload in updates:
+                self._atomic_write(path, payload)
+            for src, dest in renames:
+                if src == dest:
+                    continue
+                if dest.exists() or dest.is_symlink():
+                    raise SiteBodError("rename_target_exists")
+                src.rename(dest)
+            return self._one(site_id)
+
+    def _rename_plan(
+        self, folder: Path, pairs: list[tuple[str, str]]
+    ) -> tuple[list[Path], list[tuple[Path, Path]]]:
+        """Files to rewrite, and renames of files and directories whose names contain the old name."""
+        root = folder.resolve()
+        files: list[Path] = []
+        entries: list[Path] = []
+        if not folder.is_dir():
+            return files, []
+        for path in folder.rglob("*"):
+            if path.is_symlink():
+                resolved_parent = path.parent.resolve()
+                if resolved_parent != root and root not in resolved_parent.parents:
+                    continue
+                entries.append(path)
+                continue
+            try:
+                resolved = path.resolve()
+            except OSError:
+                continue
+            if resolved != root and root not in resolved.parents:
+                continue
+            entries.append(path)
+            if path.is_file():
+                files.append(path)
+        plan: list[tuple[Path, Path]] = []
+        dests: list[Path] = []
+        for path in entries:
+            renamed = _filename_for_rename(path.name, pairs)
+            dest = path.with_name(renamed)
+            if dest.parent.resolve() != path.parent.resolve():
+                raise SiteBodError("rename_invalid")
+            plan.append((path, dest))
+            dests.append(dest)
+        if len(dests) != len(set(dests)):
+            raise SiteBodError("rename_target_exists")
+        for src, dest in plan:
+            if dest == src:
+                continue
+            if dest.exists() or dest.is_symlink():
+                raise SiteBodError("rename_target_exists")
+            parent = dest.parent.resolve()
+            if parent != root and root not in parent.parents:
+                raise SiteBodError("rename_invalid")
+        plan.sort(key=lambda item: len(item[0].parts), reverse=True)
+        return files, plan
 
     def migrate(self, site_bods: list, rack_matrices: list) -> tuple[dict, int]:
         """Import a browser's local site BoDs only when the server has none."""
@@ -420,6 +527,177 @@ class SiteBodStore:
             fh.flush()
             os.fsync(fh.fileno())
         os.replace(tmp, path)
+
+
+def _now_iso() -> str:
+    now = datetime.now(timezone.utc)
+    return now.strftime("%Y-%m-%dT%H:%M:%S.") + f"{now.microsecond // 1000:03d}Z"
+
+
+def _safe_token(value: str) -> str:
+    """Filename token used by generated Word and distribution-report downloads."""
+    return re.sub(r"[^A-Za-z0-9_.-]+", "_", value)
+
+
+def _xml_escape(value: str) -> str:
+    return (
+        value.replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+        .replace('"', "&quot;")
+        .replace("'", "&apos;")
+    )
+
+
+def _name_replacements(old_name: str, new_name: str) -> list[tuple[str, str]]:
+    """One-pass substitutions for the stored project name, its filename token, and XML escapes."""
+    if not isinstance(old_name, str) or not old_name.strip():
+        return []
+    pairs: list[tuple[str, str]] = []
+    seen: set[str] = set()
+
+    def add(src: str, dst: str) -> None:
+        if not src or src == dst or src in seen:
+            return
+        seen.add(src)
+        pairs.append((src, dst))
+
+    stripped = old_name.strip()
+    add(old_name, new_name)
+    add(stripped, new_name)
+    safe_src = _safe_token(stripped)
+    safe_dst = _safe_token(new_name)
+    if safe_src != stripped:
+        add(safe_src, safe_dst)
+    for src, dst in list(pairs):
+        add(_xml_escape(src), _xml_escape(dst))
+    pairs.sort(key=lambda item: len(item[0]), reverse=True)
+    return pairs
+
+
+def _replace_text(value: str, pairs: list[tuple[str, str]]) -> str:
+    if not value or not pairs:
+        return value
+    applicable = [(src, dst) for src, dst in pairs if src and src in value]
+    if not applicable:
+        return value
+    pattern = re.compile("|".join(re.escape(src) for src, _dst in applicable))
+    mapping = {src: dst for src, dst in applicable}
+    return pattern.sub(lambda match: mapping[match.group(0)], value)
+
+
+def _replace_json_value(value: object, pairs: list[tuple[str, str]], key: str | None = None):
+    """Replace the old name in JSON string values. Keys and record ids stay put."""
+    if isinstance(value, str):
+        if key in {"id", "siteBodId"}:
+            return value
+        return _replace_text(value, pairs)
+    if isinstance(value, list):
+        return [_replace_json_value(item, pairs) for item in value]
+    if isinstance(value, dict):
+        return {item_key: _replace_json_value(item, pairs, item_key) for item_key, item in value.items()}
+    return value
+
+
+def _filename_for_rename(name: str, pairs: list[tuple[str, str]]) -> str:
+    updated = _replace_text(name, pairs)
+    updated = updated.replace("/", "-").replace("\\", "-").replace("\x00", "").strip()
+    if updated in {"", ".", ".."}:
+        raise SiteBodError("rename_invalid")
+    return updated
+
+
+def _replace_bytes_once(data: bytes, pairs: list[tuple[bytes, bytes]]) -> bytes:
+    applicable = [(src, dst) for src, dst in pairs if src and src != dst and src in data]
+    if not applicable:
+        return data
+    applicable.sort(key=lambda item: len(item[0]), reverse=True)
+    pattern = re.compile(b"|".join(re.escape(src) for src, _dst in applicable))
+    mapping = {src: dst for src, dst in applicable}
+    return pattern.sub(lambda match: mapping[match.group(0)], data)
+
+
+def _scrub_binary(data: bytes, pairs: list[tuple[str, str]]) -> bytes:
+    encoded: list[tuple[bytes, bytes]] = []
+    for src, dst in pairs:
+        encoded.append((src.encode("utf-8"), dst.encode("utf-8")))
+        encoded.append((src.encode("utf-16-le"), dst.encode("utf-16-le")))
+        encoded.append((src.encode("utf-16-be"), dst.encode("utf-16-be")))
+    return _replace_bytes_once(data, encoded)
+
+
+def _is_zip(data: bytes) -> bool:
+    return data.startswith((b"PK\x03\x04", b"PK\x05\x06", b"PK\x07\x08"))
+
+
+def _scrub_zip_member(payload: bytes, pairs: list[tuple[str, str]]) -> bytes:
+    try:
+        text = payload.decode("utf-8")
+    except UnicodeDecodeError:
+        return _scrub_binary(payload, pairs)
+    replaced = _replace_text(text, pairs)
+    if replaced == text:
+        return payload
+    return replaced.encode("utf-8")
+
+
+def _scrub_zip(data: bytes, pairs: list[tuple[str, str]]) -> bytes:
+    with zipfile.ZipFile(io.BytesIO(data)) as source:
+        changed = False
+        members: list[tuple[zipfile.ZipInfo, str, bytes]] = []
+        for info in source.infolist():
+            payload = source.read(info.filename)
+            renamed = _replace_text(info.filename, pairs)
+            updated = _scrub_zip_member(payload, pairs)
+            if renamed != info.filename or updated != payload:
+                changed = True
+            members.append((info, renamed, updated))
+    if not changed:
+        return data
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as dest:
+        for info, renamed, payload in members:
+            cloned = zipfile.ZipInfo(filename=renamed, date_time=info.date_time)
+            cloned.compress_type = info.compress_type or zipfile.ZIP_DEFLATED
+            cloned.external_attr = info.external_attr
+            cloned.flag_bits = info.flag_bits
+            dest.writestr(cloned, payload)
+    return out.getvalue()
+
+
+def _is_json_file(path: Path, data: bytes) -> bool:
+    if path.suffix.lower() == ".json":
+        return True
+    stripped = data.lstrip()
+    return stripped.startswith((b"{", b"["))
+
+
+def _scrub_bytes(path: Path, data: bytes, pairs: list[tuple[str, str]]) -> bytes:
+    if not pairs or not data:
+        return data
+    if _is_zip(data):
+        try:
+            return _scrub_zip(data, pairs)
+        except zipfile.BadZipFile:
+            pass
+    if _is_json_file(path, data):
+        try:
+            parsed = json.loads(data.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            parsed = None
+        if parsed is not None:
+            replaced = _replace_json_value(parsed, pairs)
+            if replaced == parsed:
+                return data
+            return json.dumps(replaced, indent=2).encode("utf-8") + b"\n"
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        return _scrub_binary(data, pairs)
+    replaced_text = _replace_text(text, pairs)
+    if replaced_text == text:
+        return data
+    return replaced_text.encode("utf-8")
 
 
 def _status_of(raw: object) -> str:

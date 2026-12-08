@@ -690,6 +690,12 @@ export async function deleteSiteBod(id: string): Promise<void> {
   serverRacks = serverRacks.filter((m) => m.siteBodId !== id);
 }
 
+export async function renameSiteBod(id: string, name: string): Promise<SiteBod> {
+  await startHydration();
+  const saved = await api.renameSiteBodApi(id, name);
+  return remember(saved);
+}
+
 export type ImportSiteMode = 'always-new' | 'overwrite-by-id' | 'overwrite-by-site-code';
 
 export interface ImportSiteBodInput {

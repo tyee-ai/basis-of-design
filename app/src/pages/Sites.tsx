@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { RenameSite } from '../components/RenameSite';
 import { useAppStore, useSiteSync, useStoreActions } from '../hooks/useStore';
 import {
   DOCX_MIME,
@@ -115,6 +116,7 @@ export function Sites() {
                   <Link className="btn" to={`/sites/${s.id}`}>
                     Edit
                   </Link>
+                  <RenameSite id={s.id} name={s.name} />
                   <Link className="btn" to={`/sites/${s.id}/distribution`}>
                     Distribution report
                   </Link>

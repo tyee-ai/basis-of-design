@@ -4,6 +4,7 @@ import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'reac
 import { blankSiteBod } from '../data/seed';
 import { useAppStore, useSiteSync, useStoreActions } from '../hooks/useStore';
 import { FormPanel } from '../components/FormPanel';
+import { RenameSite } from '../components/RenameSite';
 import { SwitchPlanFields } from '../components/SwitchPlanFields';
 import { TransceiverFields } from '../components/TransceiverFields';
 import { Toast } from '../components/Toast';
@@ -460,6 +461,14 @@ function SiteBodEditor() {
           </Link>
           {existing && (
             <>
+              <RenameSite
+                id={existing.id}
+                name={existing.name}
+                onRenamed={(saved) => {
+                  setForm(siteFields(saved));
+                  setToast(`Renamed to “${saved.name}”`);
+                }}
+              />
               <Link className="btn" to={`/sites/${existing.id}/facility`}>
                 Facility
               </Link>

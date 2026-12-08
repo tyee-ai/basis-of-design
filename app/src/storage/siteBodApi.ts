@@ -21,6 +21,9 @@ const ERRORS: Record<string, string> = {
   approval_requires_name: 'Approval needs the name of the person who approved it.',
   approval_requires_time: 'Approval needs the time it was approved.',
   approval_requires_validation: 'Approval needs a validation result.',
+  name_required: 'Enter a project name.',
+  rename_invalid: 'That project name cannot be saved.',
+  rename_target_exists: 'A stored file already uses that name.',
   catalog_must_be_list: 'The equipment catalog could not be saved.',
   catalog_item_invalid: 'An equipment catalog row is missing a part number or quantity.',
   unauthorized: 'Sign in required.',
@@ -131,6 +134,20 @@ export async function putRackMatrix(matrix: RackTypeMatrix): Promise<RackTypeMat
 
 export async function deleteSiteBodApi(id: string): Promise<void> {
   await request(`/api/site-bods/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
+/** Save a new project name and drop the previous name from this site's stored files. */
+export async function renameSiteBodApi(
+  id: string,
+  name: string,
+): Promise<{ siteBod: SiteBod; rackMatrix: RackTypeMatrix | null }> {
+  const body = await request(`/api/site-bods/${encodeURIComponent(id)}/rename`, {
+    method: 'POST',
+    body: JSON.stringify({ name }),
+  });
+  const siteBod = body.siteBod as SiteBod;
+  const rack = (body.rackMatrix as RackTypeMatrix | null) ?? null;
+  return { siteBod, rackMatrix: rack };
 }
 
 /** Upload this browser's local site BoDs. 409 means the server already has some. */
