@@ -16,6 +16,26 @@ function requestPath(url: string | undefined): string {
   return raw.split('?')[0] || '/'
 }
 
+/** Absolute login URL on the host and port the request arrived on. Port 443 and 80 stay implicit. */
+function loginLocation(
+  hostHeader: string | undefined,
+  encrypted: boolean,
+  forwardedProto: string | undefined,
+  nextPath: string,
+): string {
+  const forwarded = forwardedProto?.split(',')[0]?.trim()
+  const proto = forwarded || (encrypted ? 'https' : 'http')
+  if (!hostHeader) return nextPath
+  let authority = hostHeader.trim()
+  if (
+    (proto === 'https' && authority.endsWith(':443')) ||
+    (proto === 'http' && authority.endsWith(':80'))
+  ) {
+    authority = authority.slice(0, authority.lastIndexOf(':'))
+  }
+  return `${proto}://${authority}${nextPath}`
+}
+
 async function sessionOk(cookie: string | undefined): Promise<boolean> {
   try {
     const res = await fetch('http://127.0.0.1:8090/api/session', {
@@ -61,9 +81,17 @@ function authGate(): Plugin {
           const accept = typeof req.headers.accept === 'string' ? req.headers.accept : ''
           const method = req.method ?? 'GET'
           if ((method === 'GET' || method === 'HEAD') && accept.includes('text/html')) {
-            const nextUrl = `/login?next=${encodeURIComponent(req.url && req.url.length > 0 ? req.url : '/')}`
+            const nextPath = `/login?next=${encodeURIComponent(req.url && req.url.length > 0 ? req.url : '/')}`
+            const host = typeof req.headers.host === 'string' ? req.headers.host : undefined
+            const forwarded =
+              typeof req.headers['x-forwarded-proto'] === 'string'
+                ? req.headers['x-forwarded-proto']
+                : undefined
+            const encrypted = Boolean(
+              req.socket && 'encrypted' in req.socket && req.socket.encrypted,
+            )
             res.statusCode = 302
-            res.setHeader('Location', nextUrl)
+            res.setHeader('Location', loginLocation(host, encrypted, forwarded, nextPath))
             res.setHeader('Cache-Control', 'no-store')
             res.end()
             return

@@ -79,9 +79,20 @@ server {
     try_files $uri $uri/ /index.html;
   }
 
+  # A relative redirect is rewritten to an absolute URL from $server_port.
+  # Inside the container that port is 443, so a browser on :7443 is sent to
+  # https://host/login and leaves this app. $http_host keeps the port the
+  # request arrived on. A bare hostname (default 443) stays without a port.
   location @need_login {
     add_header Cache-Control "no-store";
-    return 302 /login?next=$uri;
+    set $login_authority $host;
+    if ($http_host ~ "^(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9._-]+)(:[0-9]+)?$") {
+      set $login_authority $http_host;
+    }
+    if ($login_authority ~ "^(.+):443$") {
+      set $login_authority $1;
+    }
+    return 302 https://$login_authority/login?next=$uri;
   }
 
   gzip on;
