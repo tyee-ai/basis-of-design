@@ -30,6 +30,8 @@ export type BackendSubnetRole = (typeof BACKEND_SUBNET_ROLES)[number] | '';
 
 /** One IP subnet and VLAN on a group line. Backend lines also carry a device role. */
 export interface SubnetVlanLine {
+  /** Checked N/A skips subnet, VLAN, and the Backend device. Off on older records. */
+  notApplicable: boolean;
   subnet: string;
   vlan: string;
   /** Backend lines only. Empty until chosen. Absent on the other groups. */

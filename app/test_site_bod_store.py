@@ -327,8 +327,14 @@ class StoreTests(unittest.TestCase):
         self.assertNotIn("ipSubnet", site)
         self.assertNotIn("vlan", site)
         for key in ("frontEnd", "services", "storage", "management"):
-            self.assertEqual(site["subnetVlans"][key], [{"subnet": "", "vlan": ""}])
-        self.assertEqual(site["subnetVlans"]["backend"], [{"subnet": "", "vlan": "", "role": ""}])
+            self.assertEqual(
+                site["subnetVlans"][key],
+                [{"notApplicable": False, "subnet": "", "vlan": ""}],
+            )
+        self.assertEqual(
+            site["subnetVlans"]["backend"],
+            [{"notApplicable": False, "subnet": "", "vlan": "", "role": ""}],
+        )
         self.assertIs(site["cpu"]["notApplicable"], False)
         self.assertIs(site["storage"]["notApplicable"], False)
         self.assertIs(site["transceivers"]["northSouth"]["notApplicable"], False)
@@ -1053,18 +1059,24 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(
             plan["frontEnd"],
             [
-                {"subnet": "10.8.0.0/24", "vlan": "120"},
-                {"subnet": "10.8.1.0/24", "vlan": "121"},
+                {"notApplicable": False, "subnet": "10.8.0.0/24", "vlan": "120"},
+                {"notApplicable": False, "subnet": "10.8.1.0/24", "vlan": "121"},
             ],
         )
-        self.assertEqual(plan["services"], [{"subnet": "", "vlan": ""}])
-        self.assertEqual(plan["storage"], [{"subnet": "10.9.0.0/24", "vlan": "200"}])
-        self.assertEqual(plan["backend"], [{"subnet": "", "vlan": "", "role": ""}])
+        self.assertEqual(plan["services"], [{"notApplicable": False, "subnet": "", "vlan": ""}])
+        self.assertEqual(
+            plan["storage"],
+            [{"notApplicable": False, "subnet": "10.9.0.0/24", "vlan": "200"}],
+        )
+        self.assertEqual(
+            plan["backend"],
+            [{"notApplicable": False, "subnet": "", "vlan": "", "role": ""}],
+        )
         self.assertEqual(
             plan["management"],
             [
-                {"subnet": "", "vlan": ""},
-                {"subnet": "10.4.0.0/24", "vlan": "40"},
+                {"notApplicable": False, "subnet": "", "vlan": ""},
+                {"notApplicable": False, "subnet": "10.4.0.0/24", "vlan": "40"},
             ],
         )
         self.assertNotIn("ipSubnet", site)
@@ -1086,11 +1098,75 @@ class StoreTests(unittest.TestCase):
             rack=None,
         )
         plan = saved["siteBod"]["subnetVlans"]
-        self.assertEqual(plan["frontEnd"], [{"subnet": "10.1.0.0/24", "vlan": "40"}])
-        self.assertEqual(plan["services"], [{"subnet": "", "vlan": ""}])
-        self.assertEqual(plan["backend"], [{"subnet": "", "vlan": "", "role": ""}])
+        self.assertEqual(
+            plan["frontEnd"],
+            [{"notApplicable": False, "subnet": "10.1.0.0/24", "vlan": "40"}],
+        )
+        self.assertEqual(plan["services"], [{"notApplicable": False, "subnet": "", "vlan": ""}])
+        self.assertEqual(
+            plan["backend"],
+            [{"notApplicable": False, "subnet": "", "vlan": "", "role": ""}],
+        )
         self.assertNotIn("ipSubnet", saved["siteBod"])
         self.assertNotIn("vlan", saved["siteBod"])
+
+    def test_subnet_line_na_persists_and_passes(self) -> None:
+        saved = self.store.upsert(
+            "bod-subnet-na",
+            {
+                "name": "Subnet N/A",
+                "status": "draft",
+                "subnetVlans": {
+                    "frontEnd": [{"notApplicable": True, "subnet": "10.1.0.0/24", "vlan": "1"}],
+                    "services": [{"notApplicable": True}],
+                    "storage": [{"subnet": "10.3.0.0/24", "vlan": "30"}],
+                    "backend": [{"notApplicable": True}],
+                    "management": [
+                        {"notApplicable": True},
+                        {"subnet": "10.5.0.0/24", "vlan": "50"},
+                    ],
+                },
+            },
+            artifact=None,
+            rack=None,
+        )
+        plan = saved["siteBod"]["subnetVlans"]
+        self.assertIs(plan["frontEnd"][0]["notApplicable"], True)
+        self.assertEqual(plan["frontEnd"][0]["subnet"], "10.1.0.0/24")
+        self.assertIs(plan["services"][0]["notApplicable"], True)
+        self.assertEqual(plan["services"][0]["subnet"], "")
+        self.assertIs(plan["storage"][0]["notApplicable"], False)
+        self.assertEqual(plan["storage"][0]["vlan"], "30")
+        self.assertIs(plan["backend"][0]["notApplicable"], True)
+        self.assertEqual(plan["backend"][0]["role"], "")
+        self.assertNotIn("role", plan["frontEnd"][0])
+        self.assertIs(plan["management"][0]["notApplicable"], True)
+        self.assertIs(plan["management"][1]["notApplicable"], False)
+        on_disk = json.loads(
+            (Path(self.tmp.name) / "site-bods" / "bod-subnet-na" / "record.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        self.assertIs(on_disk["subnetVlans"]["backend"][0]["notApplicable"], True)
+        self.assertEqual(on_disk["subnetVlans"]["frontEnd"][0]["subnet"], "10.1.0.0/24")
+
+        all_na = {
+            key: [{"notApplicable": True}]
+            for key in ("frontEnd", "services", "storage", "backend", "management")
+        }
+        self.assertNotIn(
+            "ip-subnet-vlan",
+            {row["id"] for row in canonical_failures({"subnetVlans": all_na})},
+        )
+        still_required = canonical_failures(
+            {
+                "subnetVlans": {
+                    "backend": [{"notApplicable": False, "subnet": "10.4.0.0/24", "vlan": "40"}],
+                }
+            }
+        )
+        backend_row = next(row for row in still_required if row["id"] == "ip-subnet-vlan")
+        self.assertIn("Backend device must be iDRAC, PDU, or Switches.", backend_row["detail"])
 
     def test_transceivers_persist_and_older_records_open_empty(self) -> None:
         saved = self.store.upsert(
@@ -1585,7 +1661,10 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(opened["netris"]["placement"], "")
         self.assertIs(opened["racks"]["gpu"]["notApplicable"], False)
         self.assertEqual(opened["subnetVlans"]["backend"][0]["role"], "")
-        self.assertEqual(opened["subnetVlans"]["frontEnd"], [{"subnet": "", "vlan": ""}])
+        self.assertEqual(
+            opened["subnetVlans"]["frontEnd"],
+            [{"notApplicable": False, "subnet": "", "vlan": ""}],
+        )
 
     def test_each_section_is_its_own_line(self) -> None:
         rows = canonical_failures({})

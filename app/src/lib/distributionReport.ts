@@ -220,6 +220,7 @@ function subnetPart(
 ): ReportPart | null {
   const rows = (lines ?? [])
     .map((line) => {
+      if (line?.notApplicable) return backend ? ['N/A', '', ''] : ['N/A', ''];
       const subnet = text(line?.subnet);
       const vlan = text(line?.vlan);
       const role = text(line?.role);

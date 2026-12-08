@@ -926,14 +926,40 @@ function SiteBodEditor() {
         </FormPanel>
 
         <FormPanel id="panel-ip-subnet-vlan" title="IP Subnet and VLAN">
+          <p className="panel-meta">
+            Check N/A on a line when that subnet does not apply. The other
+            fields on that line, including Backend device, stay hidden and are
+            not required. Unchecking shows them again.
+          </p>
           {SUBNET_VLAN_GROUPS.map((group) => (
             <section key={group.key} className="subnet-group">
               <h3 className="panel-subhead">{group.label}</h3>
               {form.subnetVlans[group.key].map((line, index) => (
                 <div
-                  className={group.key === 'backend' ? 'subnet-line has-device' : 'subnet-line'}
+                  className={
+                    group.key === 'backend' && !line.notApplicable
+                      ? 'subnet-line has-device'
+                      : 'subnet-line'
+                  }
                   key={`${group.key}-${index}`}
                 >
+                  <div className="field optional">
+                    <label className="choice" htmlFor={`subnet-na-${group.key}-${index}`}>
+                      <input
+                        id={`subnet-na-${group.key}-${index}`}
+                        type="checkbox"
+                        checked={line.notApplicable}
+                        onChange={(e) =>
+                          updateSubnetLine(group.key, index, {
+                            notApplicable: e.target.checked,
+                          })
+                        }
+                      />
+                      N/A
+                    </label>
+                  </div>
+                  {!line.notApplicable && (
+                    <>
                   <div className="field">
                     <label htmlFor={`subnet-${group.key}-${index}`}>IP subnet</label>
                     <input
@@ -977,6 +1003,8 @@ function SiteBodEditor() {
                         ))}
                       </select>
                     </div>
+                  )}
+                    </>
                   )}
                   {form.subnetVlans[group.key].length > 1 ? (
                     <button

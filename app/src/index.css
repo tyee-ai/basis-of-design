@@ -584,14 +584,14 @@ p {
 
 .subnet-line {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(8rem, 1fr) auto;
+  grid-template-columns: 4.75rem minmax(0, 2fr) minmax(8rem, 1fr) auto;
   gap: 0.65rem 1rem;
   align-items: end;
   margin-bottom: 0.65rem;
 }
 
 .subnet-line.has-device {
-  grid-template-columns: minmax(0, 2fr) minmax(8rem, 1fr) minmax(8rem, 11rem) auto;
+  grid-template-columns: 4.75rem minmax(0, 2fr) minmax(8rem, 1fr) minmax(8rem, 11rem) auto;
 }
 
 .subnet-line .btn {
