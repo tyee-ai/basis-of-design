@@ -78,9 +78,17 @@ function asSwitchPlan(v: unknown, fallback: NetworkSwitchPlan): NetworkSwitchPla
   };
 }
 
+function asOptionalCount(value: unknown): number | null {
+  if (typeof value === 'boolean' || typeof value !== 'number' || !Number.isFinite(value)) {
+    return null;
+  }
+  return value;
+}
+
 function asCpu(v: unknown, fallback: CpuPlan): CpuPlan {
   if (!isRecord(v)) return { ...fallback };
   return {
+    notApplicable: v.notApplicable === true,
     nodeCount: asNumber(v.nodeCount, fallback.nodeCount),
     rackCount: asNumber(v.rackCount, fallback.rackCount),
     vendor: asString(v.vendor, fallback.vendor),
@@ -116,6 +124,7 @@ function asNetris(v: unknown, fallback: NetrisPlan): NetrisPlan {
     version: asString(v.version, fallback.version),
     deployment: asListed<NetrisDeployment>(v.deployment, NETRIS_DEPLOYMENTS),
     controllerCount: asNumber(v.controllerCount, fallback.controllerCount),
+    softgateCount: asOptionalCount(v.softgateCount),
     placement: asString(v.placement, fallback.placement),
     notes: asString(v.notes, fallback.notes),
   };
@@ -124,6 +133,7 @@ function asNetris(v: unknown, fallback: NetrisPlan): NetrisPlan {
 function asStorage(v: unknown, fallback: StoragePlan): StoragePlan {
   if (!isRecord(v)) return { ...fallback };
   return {
+    notApplicable: v.notApplicable === true,
     nodeCount: asNumber(v.nodeCount, fallback.nodeCount),
     capacityPb: asNumber(v.capacityPb, fallback.capacityPb),
     rackCount: asNumber(v.rackCount, fallback.rackCount),

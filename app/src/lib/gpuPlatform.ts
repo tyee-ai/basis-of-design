@@ -162,6 +162,7 @@ function rackQuantity(value: unknown): RackQuantity {
 function rackLine(value: unknown): RackLine {
   const row = value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
   return {
+    notApplicable: row.notApplicable === true,
     quantity: rackQuantity(row.quantity),
     standard: rackStandard(row.standard),
     cooling: lineCooling(row.cooling),
@@ -179,7 +180,12 @@ const RACK_LINES = [
 ] as const;
 
 export function emptyRackPlan(cooling: RackCooling = ''): SiteRackPlan {
-  const line = (): RackLine => ({ quantity: 0, standard: '', cooling: '' });
+  const line = (): RackLine => ({
+    notApplicable: false,
+    quantity: 0,
+    standard: '',
+    cooling: '',
+  });
   return {
     gpu: line(),
     cpu: line(),

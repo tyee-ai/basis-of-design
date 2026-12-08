@@ -30,13 +30,14 @@ import {
 } from '../lib/artifactBinary';
 import { CHECK_STATUS_LABEL, evaluateSite } from '../lib/engineering';
 import { HTTP_URL_PATTERN } from '../lib/httpUrl';
-import { cloneSubnetVlanPlan, emptySubnetLine } from '../lib/subnetVlans';
+import { cloneSubnetVlanPlan, emptyBackendSubnetLine, emptySubnetLine } from '../lib/subnetVlans';
 import { cloneTransceivers, migrateTransceivers } from '../lib/transceivers';
 import { formatWhen } from '../lib/revision';
 import { downloadSiteArtifact } from '../storage/siteBodApi';
 import { downloadBodDocument } from '../lib/bodDocx';
 import { downloadJson } from '../lib/siteBodImport';
 import {
+  BACKEND_SUBNET_ROLES,
   EDGE_SCOPES,
   NETRIS_DEPLOYMENTS,
   OEM_ODM_OPTIONS,
@@ -44,6 +45,7 @@ import {
   TARGET_USES,
   REVISION_LABEL,
   SUBNET_VLAN_GROUPS,
+  type BackendSubnetRole,
   type CduTopology,
   type CoolingCapability,
   type CoolingMode,
@@ -334,7 +336,10 @@ function SiteBodEditor() {
       ...current,
       subnetVlans: {
         ...current.subnetVlans,
-        [group]: [...current.subnetVlans[group], emptySubnetLine()],
+        [group]: [
+          ...current.subnetVlans[group],
+          group === 'backend' ? emptyBackendSubnetLine() : emptySubnetLine(),
+        ],
       },
     }));
   }
@@ -346,7 +351,10 @@ function SiteBodEditor() {
         ...current,
         subnetVlans: {
           ...current.subnetVlans,
-          [group]: lines.length > 0 ? lines : [emptySubnetLine()],
+          [group]:
+            lines.length > 0
+              ? lines
+              : [group === 'backend' ? emptyBackendSubnetLine() : emptySubnetLine()],
         },
       };
     });
@@ -907,7 +915,9 @@ function SiteBodEditor() {
         <FormPanel id="panel-transceivers" title="Transceivers">
           <p className="panel-meta">
             Quantities for each hop. Optic type is MMF or SMF, with no default.
-            Management network has a quantity and no optic type.
+            Check N/A on North-South, East-West, or both. A checked plane does
+            not need quantities or an optic type. Management network stays a
+            quantity and has no optic type.
           </p>
           <TransceiverFields
             value={form.transceivers}
@@ -920,7 +930,10 @@ function SiteBodEditor() {
             <section key={group.key} className="subnet-group">
               <h3 className="panel-subhead">{group.label}</h3>
               {form.subnetVlans[group.key].map((line, index) => (
-                <div className="subnet-line" key={`${group.key}-${index}`}>
+                <div
+                  className={group.key === 'backend' ? 'subnet-line has-device' : 'subnet-line'}
+                  key={`${group.key}-${index}`}
+                >
                   <div className="field">
                     <label htmlFor={`subnet-${group.key}-${index}`}>IP subnet</label>
                     <input
@@ -943,6 +956,28 @@ function SiteBodEditor() {
                       placeholder="100"
                     />
                   </div>
+                  {group.key === 'backend' && (
+                    <div className="field">
+                      <label htmlFor={`device-${group.key}-${index}`}>Device</label>
+                      <select
+                        id={`device-${group.key}-${index}`}
+                        required
+                        value={line.role ?? ''}
+                        onChange={(e) =>
+                          updateSubnetLine(group.key, index, {
+                            role: e.target.value as BackendSubnetRole,
+                          })
+                        }
+                      >
+                        {(line.role ?? '') === '' && <option value="">Select</option>}
+                        {BACKEND_SUBNET_ROLES.map((option) => (
+                          <option key={option} value={option}>
+                            {option}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
                   {form.subnetVlans[group.key].length > 1 ? (
                     <button
                       type="button"
@@ -970,6 +1005,25 @@ function SiteBodEditor() {
         </FormPanel>
 
         <FormPanel id="panel-cpu-storage" title="CPU & storage">
+          <p className="panel-meta">
+            Check N/A for CPU nodes, storage nodes, or both. A checked group
+            hides the rest of that group. Unchecking shows the fields again.
+          </p>
+          <h3 className="panel-subhead">CPU nodes</h3>
+          <div className="field optional">
+            <label className="choice" htmlFor="cpuNa">
+              <input
+                id="cpuNa"
+                type="checkbox"
+                checked={form.cpu.notApplicable}
+                onChange={(e) =>
+                  set('cpu', { ...form.cpu, notApplicable: e.target.checked })
+                }
+              />
+              N/A
+            </label>
+          </div>
+          {!form.cpu.notApplicable && (
           <div className="grid-3">
             <div className="field">
               <label htmlFor="cpuNodes">CPU nodes</label>
@@ -1035,6 +1089,27 @@ function SiteBodEditor() {
                 }
               />
             </div>
+          </div>
+          )}
+          <h3 className="panel-subhead">Storage nodes</h3>
+          <div className="field optional">
+            <label className="choice" htmlFor="storageNa">
+              <input
+                id="storageNa"
+                type="checkbox"
+                checked={form.storage.notApplicable}
+                onChange={(e) =>
+                  set('storage', {
+                    ...form.storage,
+                    notApplicable: e.target.checked,
+                  })
+                }
+              />
+              N/A
+            </label>
+          </div>
+          {!form.storage.notApplicable && (
+          <div className="grid-3">
             <div className="field">
               <label htmlFor="storNodes">Storage nodes</label>
               <input
@@ -1121,6 +1196,7 @@ function SiteBodEditor() {
               />
             </div>
           </div>
+          )}
         </FormPanel>
 
         <FormPanel id="panel-edge-network" title="Edge Network">
@@ -1290,6 +1366,25 @@ function SiteBodEditor() {
                 }
               />
             </div>
+            <div className="field">
+              <label htmlFor="netrisSoftgates">Softgate count</label>
+              <input
+                id="netrisSoftgates"
+                type="number"
+                min={0}
+                step={1}
+                required
+                value={form.netris.softgateCount ?? ''}
+                onChange={(e) => {
+                  const raw = e.target.value.trim();
+                  const parsed = raw === '' ? null : Number(raw);
+                  set('netris', {
+                    ...form.netris,
+                    softgateCount: parsed != null && Number.isFinite(parsed) ? parsed : null,
+                  });
+                }}
+              />
+            </div>
             <div className="field span-2">
               <label htmlFor="netrisPlacement">Placement</label>
               <input
@@ -1316,24 +1411,47 @@ function SiteBodEditor() {
 
         <FormPanel id="panel-racks" title="Racks">
           <p className="panel-meta">
-            Quantity is a whole number, including 0, or N/A. Each line also
-            has a rack standard and a cooling of liquid, liquid/air, or air.
-            The cooling under the lines stays liquid, hybrid, or air.
+            Check N/A when that rack type does not apply. Quantity, rack type,
+            and cooling stay hidden and are not required while N/A is checked.
+            Otherwise quantity is a whole number, including 0, or N/A, and each
+            line has a rack standard and a cooling of liquid, liquid/air, or
+            air. The cooling under the lines stays liquid, hybrid, or air.
           </p>
           <div className="rack-line rack-head" aria-hidden="true">
             <span />
+            <span>N/A</span>
             <span>Quantity</span>
             <span>Rack type</span>
             <span>Cooling</span>
           </div>
-          {RACK_LINES.map(([key, label]) => (
-            <div className="rack-line" key={key}>
-              <label htmlFor={`rack-${key}-qty`}>{label}</label>
+          {RACK_LINES.map(([key, label]) => {
+            const line = form.racks[key];
+            const skipped = line.notApplicable;
+            return (
+            <div className={skipped ? 'rack-line is-na' : 'rack-line'} key={key}>
+              <label htmlFor={skipped ? `rack-${key}-na` : `rack-${key}-qty`}>{label}</label>
               <div className="rack-control">
+                <span className="rack-caption">N/A</span>
+                <label className="choice" htmlFor={`rack-${key}-na`}>
+                  <input
+                    id={`rack-${key}-na`}
+                    type="checkbox"
+                    checked={skipped}
+                    onChange={(e) =>
+                      set('racks', {
+                        ...form.racks,
+                        [key]: { ...line, notApplicable: e.target.checked },
+                      })
+                    }
+                  />
+                  N/A
+                </label>
+              </div>
+              <div className="rack-control" hidden={skipped}>
                 <span className="rack-caption">Quantity</span>
                 <RackQuantityInput
                   id={`rack-${key}-qty`}
-                  value={form.racks[key].quantity}
+                  value={line.quantity}
                   onChange={(quantity) =>
                     set('racks', {
                       ...form.racks,
@@ -1342,12 +1460,12 @@ function SiteBodEditor() {
                   }
                 />
               </div>
-              <div className="rack-control">
+              <div className="rack-control" hidden={skipped}>
                 <span className="rack-caption">Rack type</span>
                 <select
                   id={`rack-${key}-standard`}
                   aria-label={`${label} rack type`}
-                  value={form.racks[key].standard}
+                  value={line.standard}
                   onChange={(e) =>
                     set('racks', {
                       ...form.racks,
@@ -1358,7 +1476,7 @@ function SiteBodEditor() {
                     })
                   }
                 >
-                  {form.racks[key].standard === '' && <option value="">Select</option>}
+                  {line.standard === '' && <option value="">Select</option>}
                   {RACK_STANDARDS.map((standard) => (
                     <option key={standard} value={standard}>
                       {standard}
@@ -1366,12 +1484,12 @@ function SiteBodEditor() {
                   ))}
                 </select>
               </div>
-              <div className="rack-control">
+              <div className="rack-control" hidden={skipped}>
                 <span className="rack-caption">Cooling</span>
                 <select
                   id={`rack-${key}-cooling`}
                   aria-label={`${label} cooling`}
-                  value={form.racks[key].cooling}
+                  value={line.cooling}
                   onChange={(e) =>
                     set('racks', {
                       ...form.racks,
@@ -1382,7 +1500,7 @@ function SiteBodEditor() {
                     })
                   }
                 >
-                  {form.racks[key].cooling === '' && <option value="">Select</option>}
+                  {line.cooling === '' && <option value="">Select</option>}
                   {COOLING_CAPABILITIES.map((option) => (
                     <option key={option} value={option}>
                       {option}
@@ -1391,7 +1509,8 @@ function SiteBodEditor() {
                 </select>
               </div>
             </div>
-          ))}
+            );
+          })}
           <div className="field" style={{ maxWidth: '16rem' }}>
             <label htmlFor="rackCooling">Cooling</label>
             <select
@@ -1637,12 +1756,11 @@ function SiteBodEditor() {
                 onChange={(e) => set('airInletTemperature', e.target.value)}
               />
             </div>
-            <div className="field">
+            <div className="field optional">
               <label htmlFor="airCfm">CFM requirements</label>
               <input
                 id="airCfm"
                 value={form.airCfmRequirements}
-                required
                 onChange={(e) => set('airCfmRequirements', e.target.value)}
               />
             </div>
@@ -1749,9 +1867,10 @@ function SiteBodEditor() {
         <div className="panel" id="engineering-checks">
           <h2>Engineering checks</h2>
           <p className="panel-meta">
-            One line for each section on this form. A line is pass when that
-            section has valid data, fail when the data does not match the
-            standard, or failed - incomplete when nothing is entered. Create
+            One line for each section on this form. N/A is pass. A line is
+            pass when every part of that section is N/A or valid, fail when
+            the data does not match the standard, or failed - incomplete when
+            nothing is entered. Create
             saves the site while lines are still fail or failed - incomplete,
             and those lines stay highlighted so they can be fixed later.
             Approval stays closed until every line is pass.

@@ -59,6 +59,30 @@ function OpticField({
   );
 }
 
+function NaFlag({
+  id,
+  checked,
+  onChange,
+}: {
+  id: string;
+  checked: boolean;
+  onChange: (next: boolean) => void;
+}) {
+  return (
+    <div className="field optional">
+      <label className="choice" htmlFor={id}>
+        <input
+          id={id}
+          type="checkbox"
+          checked={checked}
+          onChange={(e) => onChange(e.target.checked)}
+        />
+        N/A
+      </label>
+    </div>
+  );
+}
+
 /** North-South, East-West, and management-network transceiver inputs. */
 export function TransceiverFields({
   value,
@@ -72,6 +96,14 @@ export function TransceiverFields({
   return (
     <>
       <h3 className="panel-subhead">North-South</h3>
+      <NaFlag
+        id="xcvr-ns-na"
+        checked={northSouth.notApplicable}
+        onChange={(notApplicable) =>
+          onChange({ ...value, northSouth: { ...northSouth, notApplicable } })
+        }
+      />
+      {!northSouth.notApplicable && (
       <div className="grid-3">
         <QuantityField
           id="xcvr-ns-host-to-leaf"
@@ -105,7 +137,16 @@ export function TransceiverFields({
           }
         />
       </div>
+      )}
       <h3 className="panel-subhead">East-West</h3>
+      <NaFlag
+        id="xcvr-ew-na"
+        checked={eastWest.notApplicable}
+        onChange={(notApplicable) =>
+          onChange({ ...value, eastWest: { ...eastWest, notApplicable } })
+        }
+      />
+      {!eastWest.notApplicable && (
       <div className="grid-3">
         <QuantityField
           id="xcvr-ew-host-to-leaf"
@@ -139,6 +180,7 @@ export function TransceiverFields({
           }
         />
       </div>
+      )}
       <h3 className="panel-subhead">Management network</h3>
       <div className="grid-3">
         <QuantityField

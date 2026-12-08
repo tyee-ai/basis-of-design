@@ -3,12 +3,14 @@ import type { OpticType, TransceiverPlan } from '../types/models';
 export function emptyTransceivers(): TransceiverPlan {
   return {
     northSouth: {
+      notApplicable: false,
       hostToLeaf: null,
       leafToSpine: null,
       spineToEdge: null,
       opticType: '',
     },
     eastWest: {
+      notApplicable: false,
       hostToLeaf: null,
       leafToSpine: null,
       spineToSuperspine: null,
@@ -63,12 +65,14 @@ export function migrateTransceivers(raw: unknown): TransceiverPlan {
   const management = plane(source.management);
   return {
     northSouth: {
+      notApplicable: northSouth.notApplicable === true,
       hostToLeaf: quantityFrom(northSouth.hostToLeaf),
       leafToSpine: quantityFrom(northSouth.leafToSpine),
       spineToEdge: quantityFrom(northSouth.spineToEdge),
       opticType: opticFrom(northSouth.opticType),
     },
     eastWest: {
+      notApplicable: eastWest.notApplicable === true,
       hostToLeaf: quantityFrom(eastWest.hostToLeaf),
       leafToSpine: quantityFrom(eastWest.leafToSpine),
       spineToSuperspine: quantityFrom(eastWest.spineToSuperspine),

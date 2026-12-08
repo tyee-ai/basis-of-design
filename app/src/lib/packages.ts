@@ -131,12 +131,17 @@ function spaceRows(site: SiteBod, design: DesignNumbers): string[][] {
       design.gpuNodes != null ? String(design.gpuNodes) : 'Not in this SU baseline',
       design.basisNote,
     ],
-    ['CPU', String(site.cpu.rackCount), String(site.cpu.nodeCount), text(site.cpu.notes)],
+    [
+      'CPU',
+      site.cpu.notApplicable ? 'N/A' : String(site.cpu.rackCount),
+      site.cpu.notApplicable ? 'N/A' : String(site.cpu.nodeCount),
+      site.cpu.notApplicable ? '' : text(site.cpu.notes),
+    ],
     [
       'Storage',
-      String(site.storage.rackCount),
-      String(site.storage.nodeCount),
-      text(site.storage.notes),
+      site.storage.notApplicable ? 'N/A' : String(site.storage.rackCount),
+      site.storage.notApplicable ? 'N/A' : String(site.storage.nodeCount),
+      site.storage.notApplicable ? '' : text(site.storage.notes),
     ],
     [
       'Network devices',
@@ -255,6 +260,7 @@ function facilityPackage(
             ] as const
           ).map(([key, label]) => {
             const line = site.racks?.[key];
+            if (line?.notApplicable) return [label, 'N/A', '—'];
             return [label, String(line?.quantity ?? 0), line?.standard || '—'];
           }),
         },
@@ -449,12 +455,21 @@ function networkPackage(site: SiteBod, standards: ProjectStandards, design: Desi
         },
         {
           kind: 'table',
-          headers: ['Scope', 'Version', 'Deployment', 'Controllers', 'Placement', 'Notes'],
+          headers: [
+            'Scope',
+            'Version',
+            'Deployment',
+            'Controllers',
+            'Softgate count',
+            'Placement',
+            'Notes',
+          ],
           rows: [[
             text(site.netris.scope),
             text(site.netris.version),
             text(site.netris.deployment),
             String(site.netris.controllerCount),
+            site.netris.softgateCount == null ? '' : String(site.netris.softgateCount),
             text(site.netris.placement),
             text(site.netris.notes),
           ]],
@@ -485,8 +500,12 @@ function deploymentPackage(site: SiteBod, standards: ProjectStandards, design: D
           kind: 'list',
           items: [
             gpuRackLine,
-            `Set ${site.cpu.rackCount} CPU racks (${site.cpu.nodeCount} nodes)`,
-            `Set ${site.storage.rackCount} storage racks (${site.storage.nodeCount} nodes, ${site.storage.capacityPb} PB)`,
+            site.cpu.notApplicable
+              ? 'CPU nodes are N/A'
+              : `Set ${site.cpu.rackCount} CPU racks (${site.cpu.nodeCount} nodes)`,
+            site.storage.notApplicable
+              ? 'Storage nodes are N/A'
+              : `Set ${site.storage.rackCount} storage racks (${site.storage.nodeCount} nodes, ${site.storage.capacityPb} PB)`,
             `Confirm hall power budget ${site.powerBudgetMw} MW before racks land`,
           ],
         },

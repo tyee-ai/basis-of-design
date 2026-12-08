@@ -817,6 +817,34 @@ def _min_count_state(value: object, minimum: int) -> str:
     return "valid"
 
 
+def _marked_na(value: object) -> bool:
+    return value is True
+
+
+def _non_negative_int_state(value: object) -> str:
+    """Missing is empty. 0 is valid. A fraction or a negative value does not match."""
+    if value is None or value == "":
+        return "empty"
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return "empty"
+    if isinstance(value, float) and not value.is_integer():
+        return "invalid"
+    if int(value) < 0:
+        return "invalid"
+    return "valid"
+
+
+def _optional_count(value: object):
+    """A stored count, including 0. Missing stays empty instead of becoming zero."""
+    if value is None or value == "":
+        return None
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    if isinstance(value, float) and not value.is_integer():
+        return value
+    return int(value)
+
+
 def _quantity_state(value: object) -> str:
     """Blank and zero are unset. A fraction or a negative value does not match."""
     if isinstance(value, bool) or not isinstance(value, (int, float)) or value == 0:
@@ -850,12 +878,14 @@ def _ensure_transceivers(out: dict) -> None:
     management = raw.get("management") if isinstance(raw.get("management"), dict) else {}
     out["transceivers"] = {
         "northSouth": {
+            "notApplicable": _marked_na(north.get("notApplicable")),
             "hostToLeaf": _quantity_value(north.get("hostToLeaf")),
             "leafToSpine": _quantity_value(north.get("leafToSpine")),
             "spineToEdge": _quantity_value(north.get("spineToEdge")),
             "opticType": _optic_value(north.get("opticType")),
         },
         "eastWest": {
+            "notApplicable": _marked_na(east.get("notApplicable")),
             "hostToLeaf": _quantity_value(east.get("hostToLeaf")),
             "leafToSpine": _quantity_value(east.get("leafToSpine")),
             "spineToSuperspine": _quantity_value(east.get("spineToSuperspine")),
@@ -994,7 +1024,7 @@ def _vlan_ok(value: str) -> bool:
     return 1 <= number <= 4094
 
 
-def _subnet_group_state(lines: object) -> str:
+def _subnet_group_state(lines: object, backend: bool = False) -> str:
     if not isinstance(lines, list):
         return "empty"
     present: list[str] = []
@@ -1002,11 +1032,14 @@ def _subnet_group_state(lines: object) -> str:
         row = line if isinstance(line, dict) else {}
         subnet = row.get("subnet") if isinstance(row.get("subnet"), str) else ""
         vlan = row.get("vlan") if isinstance(row.get("vlan"), str) else ""
+        role = row.get("role") if isinstance(row.get("role"), str) else ""
         subnet = subnet.strip()
         vlan = vlan.strip()
-        if not subnet and not vlan:
+        role = role.strip()
+        if not subnet and not vlan and not (backend and role):
             continue
-        if subnet and vlan and _ipv4_cidr(subnet) and _vlan_ok(vlan):
+        role_ok = (not backend) or role in _BACKEND_ROLES
+        if subnet and vlan and _ipv4_cidr(subnet) and _vlan_ok(vlan) and role_ok:
             present.append("valid")
         else:
             present.append("invalid")
@@ -1015,15 +1048,17 @@ def _subnet_group_state(lines: object) -> str:
     return "valid" if all(state == "valid" for state in present) else "invalid"
 
 
-def _subnet_group_problem(label: str, lines: object) -> str:
+def _subnet_group_problem(label: str, lines: object, backend: bool = False) -> str:
     rows = lines if isinstance(lines, list) else []
     for line in rows:
         row = line if isinstance(line, dict) else {}
         subnet = row.get("subnet") if isinstance(row.get("subnet"), str) else ""
         vlan = row.get("vlan") if isinstance(row.get("vlan"), str) else ""
+        role = row.get("role") if isinstance(row.get("role"), str) else ""
         subnet = subnet.strip()
         vlan = vlan.strip()
-        if not subnet and not vlan:
+        role = role.strip()
+        if not subnet and not vlan and not (backend and role):
             continue
         if not subnet or not vlan:
             return f"{label} needs both an IP subnet and a VLAN."
@@ -1031,6 +1066,8 @@ def _subnet_group_problem(label: str, lines: object) -> str:
             return f"{label} subnet must be an IPv4 CIDR, such as 10.0.0.0/24."
         if not _vlan_ok(vlan):
             return f"{label} VLAN must be a number from 1 to 4094."
+        if backend and role not in _BACKEND_ROLES:
+            return "Backend device must be iDRAC, PDU, or Switches."
     return f"{label} needs an IP subnet and a VLAN."
 
 
@@ -1220,19 +1257,33 @@ def canonical_failures(record: dict) -> list[dict]:
             f"{label} optic type must be MMF or SMF.",
         )
 
+    north_states = (
+        ["valid"]
+        if _marked_na(north.get("notApplicable"))
+        else [
+            quantity_check("North-South host to leaf", north.get("hostToLeaf")),
+            quantity_check("North-South leaf to spine", north.get("leafToSpine")),
+            quantity_check("North-South spine to edge", north.get("spineToEdge")),
+            optic_check("North-South", north.get("opticType")),
+        ]
+    )
+    east_states = (
+        ["valid"]
+        if _marked_na(east.get("notApplicable"))
+        else [
+            quantity_check("East-West host to leaf", east.get("hostToLeaf")),
+            quantity_check("East-West leaf to spine", east.get("leafToSpine")),
+            quantity_check("East-West spine to superspine", east.get("spineToSuperspine")),
+            optic_check("East-West", east.get("opticType")),
+        ]
+    )
     _section(
         failures,
         "transceivers",
         "Transceivers",
         [
-            quantity_check("North-South host to leaf", north.get("hostToLeaf")),
-            quantity_check("North-South leaf to spine", north.get("leafToSpine")),
-            quantity_check("North-South spine to edge", north.get("spineToEdge")),
-            optic_check("North-South", north.get("opticType")),
-            quantity_check("East-West host to leaf", east.get("hostToLeaf")),
-            quantity_check("East-West leaf to spine", east.get("leafToSpine")),
-            quantity_check("East-West spine to superspine", east.get("spineToSuperspine")),
-            optic_check("East-West", east.get("opticType")),
+            *north_states,
+            *east_states,
             quantity_check(
                 "Management switch to management aggregation",
                 management_optics.get("switchToAggregation"),
@@ -1252,9 +1303,9 @@ def canonical_failures(record: dict) -> list[dict]:
     subnet_problems: list[str] = []
     subnet_states = [
         _keep(
-            _subnet_group_state(subnets.get(key)),
+            _subnet_group_state(subnets.get(key), key == "backend"),
             subnet_problems,
-            _subnet_group_problem(label, subnets.get(key)),
+            _subnet_group_problem(label, subnets.get(key), key == "backend"),
         )
         for key, label in subnet_labels
     ]
@@ -1263,11 +1314,10 @@ def canonical_failures(record: dict) -> list[dict]:
     cpu = record.get("cpu") if isinstance(record.get("cpu"), dict) else {}
     storage = record.get("storage") if isinstance(record.get("storage"), dict) else {}
     cpu_problems: list[str] = []
-    _section(
-        failures,
-        "cpu-storage",
-        "CPU & storage",
-        [
+    if _marked_na(cpu.get("notApplicable")):
+        cpu_states = ["valid"]
+    else:
+        cpu_states = [
             _keep(_min_count_state(cpu.get("nodeCount"), 1), cpu_problems, "CPU nodes are required."),
             _keep(
                 _min_count_state(cpu.get("rackCount"), 1),
@@ -1280,6 +1330,11 @@ def canonical_failures(record: dict) -> list[dict]:
                 cpu_problems,
                 "CPU current standard version is required.",
             ),
+        ]
+    if _marked_na(storage.get("notApplicable")):
+        storage_states = ["valid"]
+    else:
+        storage_states = [
             _keep(
                 _min_count_state(storage.get("nodeCount"), 1),
                 cpu_problems,
@@ -1301,7 +1356,12 @@ def canonical_failures(record: dict) -> list[dict]:
                 cpu_problems,
                 "Storage current standard version is required.",
             ),
-        ],
+        ]
+    _section(
+        failures,
+        "cpu-storage",
+        "CPU & storage",
+        [*cpu_states, *storage_states],
         cpu_problems,
     )
 
@@ -1356,6 +1416,12 @@ def canonical_failures(record: dict) -> list[dict]:
                 _min_count_state(netris.get("controllerCount"), 1),
                 "Netris controller count must be at least 1.",
             ),
+            (
+                _non_negative_int_state(netris.get("softgateCount")),
+                "Netris softgate count must be a whole number of 0 or more."
+                if _non_negative_int_state(netris.get("softgateCount")) == "invalid"
+                else "Netris softgate count is required.",
+            ),
             (_text_state(netris.get("placement")), "Netris placement is required."),
         ],
     )
@@ -1368,6 +1434,9 @@ def canonical_failures(record: dict) -> list[dict]:
         rack_states: list[str] = []
         for key, label in _RACK_LINE_CHECKS:
             line = racks.get(key) if isinstance(racks.get(key), dict) else {}
+            if _marked_na(line.get("notApplicable")):
+                rack_states.extend(["valid", "valid", "valid"])
+                continue
             quantity = line.get("quantity", 0)
             quantity_state = (
                 "valid"
@@ -1506,11 +1575,6 @@ def canonical_failures(record: dict) -> list[dict]:
                 _text_state(record.get("airInletTemperature")),
                 cooling_problems,
                 "Air inlet temperature is required.",
-            ),
-            _keep(
-                _text_state(record.get("airCfmRequirements")),
-                cooling_problems,
-                "Air CFM requirements are required.",
             ),
         ]
     )
@@ -1661,6 +1725,7 @@ def _rack_line(value: object) -> dict:
     standard = row.get("standard")
     cooling = row.get("cooling")
     return {
+        "notApplicable": _marked_na(row.get("notApplicable")),
         "quantity": _rack_quantity(row.get("quantity")),
         "standard": standard if standard in _RACK_STANDARDS else "",
         "cooling": cooling if cooling in _COOLING_CAPABILITIES else "",
@@ -1674,7 +1739,10 @@ def _migrate_racks(record: dict) -> dict:
         cooling = raw["cooling"]
     elif record.get("coolingMode") in _RACK_COOLINGS:
         cooling = record["coolingMode"]
-    plan = {key: {"quantity": 0, "standard": "", "cooling": ""} for key in _RACK_LINES}
+    plan = {
+        key: {"notApplicable": False, "quantity": 0, "standard": "", "cooling": ""}
+        for key in _RACK_LINES
+    }
     plan["cooling"] = cooling
     if not raw:
         return plan
@@ -1770,6 +1838,7 @@ def _ensure_block(out: dict, key: str) -> None:
 
 
 _SUBNET_VLAN_GROUPS = ("frontEnd", "services", "storage", "backend", "management")
+_BACKEND_ROLES = ("iDRAC", "PDU", "Switches")
 _EDGE_SCOPES = ("In scope", "Not in scope", "Draft")
 _NETRIS_DEPLOYMENTS = ("HA cluster", "appliance pair", "cloud-hosted", "other")
 _PROJECT_TYPES = ("New", "Refit", "Move", "Expand")
@@ -1779,19 +1848,26 @@ _DOC_URL_KEYS = ("rackElevation", "rackLayout", "p2pMatrix")
 _HTTP_URL_RE = re.compile(r"^https?://\S+\Z", re.IGNORECASE)
 
 
-def _blank_subnet_line() -> dict:
-    return {"subnet": "", "vlan": ""}
+def _blank_subnet_line(backend: bool = False) -> dict:
+    line = {"subnet": "", "vlan": ""}
+    if backend:
+        line["role"] = ""
+    return line
 
 
-def _subnet_line(row: object) -> dict | None:
+def _subnet_line(row: object, backend: bool = False) -> dict | None:
     if not isinstance(row, dict):
         return None
     subnet = row.get("subnet")
     vlan = row.get("vlan")
-    return {
+    line = {
         "subnet": subnet if isinstance(subnet, str) else "",
         "vlan": vlan if isinstance(vlan, str) else "",
     }
+    if backend:
+        role = row.get("role")
+        line["role"] = role if role in _BACKEND_ROLES else ""
+    return line
 
 
 def _migrate_subnet_vlans(out: dict) -> None:
@@ -1801,15 +1877,16 @@ def _migrate_subnet_vlans(out: dict) -> None:
     plan: dict = {}
     had_plan = False
     for key in _SUBNET_VLAN_GROUPS:
+        backend = key == "backend"
         lines: list = []
         rows = source.get(key) if source is not None else None
         if isinstance(rows, list):
             had_plan = True
             for row in rows:
-                line = _subnet_line(row)
+                line = _subnet_line(row, backend)
                 if line is not None:
                     lines.append(line)
-        plan[key] = lines or [_blank_subnet_line()]
+        plan[key] = lines or [_blank_subnet_line(backend)]
     if not had_plan:
         legacy_subnet = out.get("ipSubnet") if isinstance(out.get("ipSubnet"), str) else ""
         legacy_vlan = out.get("vlan") if isinstance(out.get("vlan"), str) else ""
@@ -1928,6 +2005,7 @@ def _ensure_shape(out: dict) -> None:
         _ensure_block(out, key)
     cpu = out.get("cpu") if isinstance(out.get("cpu"), dict) else {}
     out["cpu"] = {
+        "notApplicable": _marked_na(cpu.get("notApplicable")),
         "nodeCount": _as_int(cpu.get("nodeCount")),
         "rackCount": _as_int(cpu.get("rackCount")),
         "vendor": cpu.get("vendor") if isinstance(cpu.get("vendor"), str) else "",
@@ -1941,6 +2019,7 @@ def _ensure_shape(out: dict) -> None:
     storage = out.get("storage") if isinstance(out.get("storage"), dict) else {}
     cap = storage.get("capacityPb")
     out["storage"] = {
+        "notApplicable": _marked_na(storage.get("notApplicable")),
         "nodeCount": _as_int(storage.get("nodeCount")),
         "capacityPb": cap if not isinstance(cap, bool) and isinstance(cap, (int, float)) else 0,
         "rackCount": _as_int(storage.get("rackCount")),
@@ -1967,6 +2046,7 @@ def _ensure_shape(out: dict) -> None:
         "version": netris.get("version") if isinstance(netris.get("version"), str) else "",
         "deployment": netris.get("deployment") if netris.get("deployment") in _NETRIS_DEPLOYMENTS else "",
         "controllerCount": _as_int(netris.get("controllerCount")),
+        "softgateCount": _optional_count(netris.get("softgateCount")),
         "placement": netris.get("placement") if isinstance(netris.get("placement"), str) else "",
         "notes": netris.get("notes") if isinstance(netris.get("notes"), str) else "",
     }

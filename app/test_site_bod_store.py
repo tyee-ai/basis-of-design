@@ -213,7 +213,7 @@ class StoreTests(unittest.TestCase):
                 "frontEnd": subnet_line,
                 "services": [{"subnet": "10.2.0.0/24", "vlan": "200"}],
                 "storage": [{"subnet": "10.3.0.0/24", "vlan": "300"}],
-                "backend": [{"subnet": "10.4.0.0/24", "vlan": "400"}],
+                "backend": [{"subnet": "10.4.0.0/24", "vlan": "400", "role": "Switches"}],
                 "management": [{"subnet": "10.5.0.0/24", "vlan": "500"}],
             },
             "cpu": {
@@ -326,8 +326,16 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(site["cduTopology"], "")
         self.assertNotIn("ipSubnet", site)
         self.assertNotIn("vlan", site)
-        for key in ("frontEnd", "services", "storage", "backend", "management"):
+        for key in ("frontEnd", "services", "storage", "management"):
             self.assertEqual(site["subnetVlans"][key], [{"subnet": "", "vlan": ""}])
+        self.assertEqual(site["subnetVlans"]["backend"], [{"subnet": "", "vlan": "", "role": ""}])
+        self.assertIs(site["cpu"]["notApplicable"], False)
+        self.assertIs(site["storage"]["notApplicable"], False)
+        self.assertIs(site["transceivers"]["northSouth"]["notApplicable"], False)
+        self.assertIs(site["transceivers"]["eastWest"]["notApplicable"], False)
+        self.assertIsNone(site["netris"]["softgateCount"])
+        self.assertEqual(site["netris"]["placement"], "")
+        self.assertIs(site["racks"]["gpu"]["notApplicable"], False)
         self.assertEqual(site["northSouth"]["leafCount"], 0)
         self.assertEqual(site["hgxNodeCount"], 72)
         self.assertEqual(site["gpuCount"], 576)
@@ -1051,7 +1059,7 @@ class StoreTests(unittest.TestCase):
         )
         self.assertEqual(plan["services"], [{"subnet": "", "vlan": ""}])
         self.assertEqual(plan["storage"], [{"subnet": "10.9.0.0/24", "vlan": "200"}])
-        self.assertEqual(plan["backend"], [{"subnet": "", "vlan": ""}])
+        self.assertEqual(plan["backend"], [{"subnet": "", "vlan": "", "role": ""}])
         self.assertEqual(
             plan["management"],
             [
@@ -1080,7 +1088,7 @@ class StoreTests(unittest.TestCase):
         plan = saved["siteBod"]["subnetVlans"]
         self.assertEqual(plan["frontEnd"], [{"subnet": "10.1.0.0/24", "vlan": "40"}])
         self.assertEqual(plan["services"], [{"subnet": "", "vlan": ""}])
-        self.assertEqual(plan["backend"], [{"subnet": "", "vlan": ""}])
+        self.assertEqual(plan["backend"], [{"subnet": "", "vlan": "", "role": ""}])
         self.assertNotIn("ipSubnet", saved["siteBod"])
         self.assertNotIn("vlan", saved["siteBod"])
 
@@ -1372,7 +1380,7 @@ class StoreTests(unittest.TestCase):
         )
         air_missing_details = {row["id"]: row["detail"] for row in canonical_failures(air_missing)}
         self.assertIn("Air inlet temperature is required.", air_missing_details["cooling"])
-        self.assertIn("Air CFM requirements are required.", air_missing_details["cooling"])
+        self.assertNotIn("CFM", air_missing_details["cooling"])
         self.assertNotIn("CDU", air_missing_details["cooling"])
         self.assertNotIn("Coolant", air_missing_details["cooling"])
         self.assertNotIn("RDHX", air_missing_details["cooling"])
@@ -1398,6 +1406,38 @@ class StoreTests(unittest.TestCase):
         none_details = {row["id"]: row["detail"] for row in canonical_failures(liquid_none)}
         self.assertIn("liquid", none_details["cooling"])
 
+        air_blank_cfm = self._approved(
+            status="draft",
+            coolingMode="air",
+            cduTopology="",
+            coolant="",
+            cduRedundancy="",
+            coolantInletC=None,
+            coolantReturnMaxC=None,
+            cduConnectorValveType="",
+            cduHoseLength="",
+            cduHoseDiameter="",
+            cduConnection="",
+            inRackCduVendors="",
+            endOfRowCduVendors="",
+            rdhxVendor="",
+            rdhxConnectorType="",
+            rdhxLiquidFeed="",
+            rdhxPowerFeed="",
+            airInletTemperature="18-27 C",
+            airCfmRequirements="",
+        )
+        self.assertNotIn("cooling", {row["id"] for row in canonical_failures(air_blank_cfm)})
+        saved_blank = self.store.upsert(
+            "bod-cfm-blank",
+            {**air_blank_cfm, "status": "approved"},
+            artifact=None,
+            rack=None,
+        )
+        self.assertEqual(saved_blank["siteBod"]["status"], "approved")
+        self.assertEqual(saved_blank["siteBod"]["airCfmRequirements"], "")
+        self.assertEqual(saved_blank["siteBod"]["airInletTemperature"], "18-27 C")
+
         saved = self.store.upsert(
             "bod-cdu-ok",
             self._approved(cduTopology="end-of-row"),
@@ -1406,6 +1446,146 @@ class StoreTests(unittest.TestCase):
         )
         self.assertEqual(saved["siteBod"]["cduTopology"], "end-of-row")
         self.assertEqual(saved["siteBod"]["status"], "approved")
+
+    def test_na_roles_and_softgates_persist_and_pass(self) -> None:
+        saved = self.store.upsert(
+            "bod-na",
+            {
+                "name": "Optional parts",
+                "status": "draft",
+                "transceivers": {
+                    "northSouth": {"notApplicable": True},
+                    "eastWest": {
+                        "notApplicable": False,
+                        "hostToLeaf": 2,
+                        "leafToSpine": 2,
+                        "spineToSuperspine": 2,
+                        "opticType": "SMF",
+                    },
+                    "management": {"switchToAggregation": 1},
+                },
+                "subnetVlans": {
+                    "backend": [
+                        {"subnet": "10.4.0.0/24", "vlan": "40", "role": "iDRAC"},
+                        {"subnet": "10.4.1.0/24", "vlan": "41", "role": "PDU"},
+                    ],
+                },
+                "cpu": {"notApplicable": True, "nodeCount": 9, "vendor": "Kept"},
+                "storage": {"notApplicable": True, "capacityPb": 3, "vendor": "Kept"},
+                "netris": {
+                    "scope": "In scope",
+                    "version": "4.1",
+                    "deployment": "HA cluster",
+                    "controllerCount": 2,
+                    "softgateCount": 0,
+                    "placement": "edge rack",
+                },
+                "racks": {
+                    "gpu": {"notApplicable": True, "quantity": 4, "standard": '19" rack'},
+                    "cooling": "liquid",
+                },
+            },
+            artifact=None,
+            rack=None,
+        )
+        site = saved["siteBod"]
+        self.assertIs(site["transceivers"]["northSouth"]["notApplicable"], True)
+        self.assertIsNone(site["transceivers"]["northSouth"]["hostToLeaf"])
+        self.assertIs(site["transceivers"]["eastWest"]["notApplicable"], False)
+        self.assertEqual(site["transceivers"]["eastWest"]["opticType"], "SMF")
+        self.assertIs(site["cpu"]["notApplicable"], True)
+        self.assertEqual(site["cpu"]["vendor"], "Kept")
+        self.assertEqual(site["cpu"]["nodeCount"], 9)
+        self.assertIs(site["storage"]["notApplicable"], True)
+        self.assertEqual(site["storage"]["capacityPb"], 3)
+        self.assertEqual(site["netris"]["softgateCount"], 0)
+        self.assertEqual(site["netris"]["placement"], "edge rack")
+        self.assertIs(site["racks"]["gpu"]["notApplicable"], True)
+        self.assertEqual(site["racks"]["gpu"]["quantity"], 4)
+        self.assertIs(site["racks"]["cpu"]["notApplicable"], False)
+        backend = site["subnetVlans"]["backend"]
+        self.assertEqual(backend[0]["role"], "iDRAC")
+        self.assertEqual(backend[1]["role"], "PDU")
+        self.assertNotIn("role", site["subnetVlans"]["frontEnd"][0])
+        on_disk = json.loads(
+            (Path(self.tmp.name) / "site-bods" / "bod-na" / "record.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        self.assertEqual(on_disk["netris"]["softgateCount"], 0)
+        self.assertEqual(on_disk["netris"]["placement"], "edge rack")
+        self.assertIs(on_disk["cpu"]["notApplicable"], True)
+        self.assertEqual(on_disk["subnetVlans"]["backend"][1]["role"], "PDU")
+
+        details = {row["id"]: row["detail"] for row in canonical_failures(site)}
+        self.assertNotIn("transceivers", details)
+        self.assertNotIn("cpu-storage", details)
+        self.assertNotIn("netris", details)
+        self.assertNotIn("North-South", details.get("transceivers", ""))
+        self.assertIn("CPU rack", details["racks"])
+        self.assertNotIn("GPU rack", details["racks"])
+
+        both_na = canonical_failures(
+            {
+                "transceivers": {
+                    "northSouth": {"notApplicable": True},
+                    "eastWest": {"notApplicable": True},
+                    "management": {"switchToAggregation": 3},
+                }
+            }
+        )
+        self.assertNotIn("transceivers", {row["id"] for row in both_na})
+
+        missing_role = canonical_failures(
+            {
+                "subnetVlans": {
+                    "backend": [{"subnet": "10.9.0.0/24", "vlan": "9"}],
+                }
+            }
+        )
+        role_row = next(row for row in missing_role if row["id"] == "ip-subnet-vlan")
+        self.assertIn("Backend device must be iDRAC, PDU, or Switches.", role_row["detail"])
+
+        bad_softgate = canonical_failures(
+            {
+                "netris": {
+                    "scope": "In scope",
+                    "version": "4.1",
+                    "deployment": "HA cluster",
+                    "controllerCount": 1,
+                    "softgateCount": -1,
+                    "placement": "edge rack",
+                }
+            }
+        )
+        softgate_row = next(row for row in bad_softgate if row["id"] == "netris")
+        self.assertIn("whole number of 0 or more", softgate_row["detail"])
+
+        self.store.upsert(
+            "bod-na-old",
+            {"name": "Older optional"},
+            artifact=None,
+            rack=None,
+        )
+        record_path = Path(self.tmp.name) / "site-bods" / "bod-na-old" / "record.json"
+        raw = json.loads(record_path.read_text(encoding="utf-8"))
+        raw.pop("netris", None)
+        raw.pop("transceivers", None)
+        raw["cpu"] = {"nodeCount": 1}
+        raw["storage"] = {"nodeCount": 1}
+        raw["racks"] = {"gpu": {"quantity": 1}}
+        raw["subnetVlans"] = {"backend": [{"subnet": "10.1.1.0/24", "vlan": "11"}]}
+        record_path.write_text(json.dumps(raw), encoding="utf-8")
+        opened = next(row for row in self.store.snapshot()["siteBods"] if row["id"] == "bod-na-old")
+        self.assertIs(opened["cpu"]["notApplicable"], False)
+        self.assertIs(opened["storage"]["notApplicable"], False)
+        self.assertIs(opened["transceivers"]["northSouth"]["notApplicable"], False)
+        self.assertIs(opened["transceivers"]["eastWest"]["notApplicable"], False)
+        self.assertIsNone(opened["netris"]["softgateCount"])
+        self.assertEqual(opened["netris"]["placement"], "")
+        self.assertIs(opened["racks"]["gpu"]["notApplicable"], False)
+        self.assertEqual(opened["subnetVlans"]["backend"][0]["role"], "")
+        self.assertEqual(opened["subnetVlans"]["frontEnd"], [{"subnet": "", "vlan": ""}])
 
     def test_each_section_is_its_own_line(self) -> None:
         rows = canonical_failures({})

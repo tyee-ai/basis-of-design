@@ -235,6 +235,9 @@ eq(tableValue(emptyDoc, 'North-South quantity host to leaf'), '', 'blank ns quan
 eq(tableValue(emptyDoc, 'North-South optic type'), '', 'blank ns optic');
 eq(tableValue(emptyDoc, 'East-West quantity spine to superspine'), '', 'blank ew quantity');
 eq(tableValue(emptyDoc, 'East-West optic type'), '', 'blank ew optic');
+eq(tableValue(emptyDoc, 'Softgate count'), '', 'blank softgate count');
+eq(tableValue(emptyDoc, 'Placement'), '', 'blank netris placement');
+assert(emptyText.includes('6.3 Netris'), 'empty site still has Netris');
 eq(
   tableValue(emptyDoc, 'Management network quantity management switch to management aggregation'),
   '',
@@ -272,6 +275,54 @@ assert(
 );
 assert(partialHtml.includes('<h2>Engineering checks</h2>'), 'engineering checks remain');
 assert(partialHtml.includes('IP Subnet and VLAN'), 'subnet check remains');
+
+const netrisSite = saved({
+  id: 'bod-netris',
+  name: 'Netris Hall',
+  netris: {
+    scope: 'In scope',
+    version: '4.1',
+    deployment: 'HA cluster',
+    controllerCount: 2,
+    softgateCount: 0,
+    placement: 'meet-me row',
+    notes: '',
+  },
+  transceivers: {
+    northSouth: {
+      notApplicable: true,
+      hostToLeaf: 9,
+      leafToSpine: null,
+      spineToEdge: null,
+      opticType: 'MMF',
+    },
+    eastWest: {
+      notApplicable: false,
+      hostToLeaf: null,
+      leafToSpine: null,
+      spineToSuperspine: null,
+      opticType: '',
+    },
+    management: { switchToAggregation: null },
+  },
+});
+const netrisDoc = buildBodDocument(netrisSite);
+eq(tableValue(netrisDoc, 'Softgate count'), '0', 'softgate zero is stored');
+eq(tableValue(netrisDoc, 'Placement'), 'meet-me row', 'netris placement');
+eq(tableValue(netrisDoc, 'North-South quantity host to leaf'), 'N/A', 'na plane quantity');
+eq(tableValue(netrisDoc, 'North-South optic type'), 'N/A', 'na plane optic');
+const netrisHtml = distributionReportHtml(buildDistributionReport(netrisSite));
+assert(netrisHtml.includes('<dt>Softgate count</dt><dd>0</dd>'), 'report softgate count');
+assert(netrisHtml.includes('<dt>Placement</dt><dd>meet-me row</dd>'), 'report placement');
+assert(netrisHtml.includes('<dt>N/A</dt><dd>Yes</dd>'), 'report transceiver N/A');
+assert(!netrisHtml.includes('Quantity host to leaf'), 'na plane quantities stay off the report');
+const exported = JSON.parse(JSON.stringify(netrisSite)) as {
+  netris: { softgateCount: number; placement: string };
+  transceivers: { northSouth: { notApplicable: boolean } };
+};
+assert(exported.netris.softgateCount === 0, 'json export keeps softgate count');
+assert(exported.netris.placement === 'meet-me row', 'json export keeps placement');
+assert(exported.transceivers.northSouth.notApplicable === true, 'json export keeps transceiver N/A');
 
 const scale = saved({
   id: 'bod-scale',

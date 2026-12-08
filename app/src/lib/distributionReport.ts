@@ -185,15 +185,23 @@ function addQuantity(fields: ReportField[], label: string, value: unknown) {
 function transceiverParts(site: SiteBod): ReportPart[] {
   const plan = site.transceivers;
   const northSouth: ReportField[] = [];
-  addQuantity(northSouth, 'Quantity host to leaf', plan?.northSouth?.hostToLeaf);
-  addQuantity(northSouth, 'Quantity leaf to spine', plan?.northSouth?.leafToSpine);
-  addQuantity(northSouth, 'Quantity spine to edge', plan?.northSouth?.spineToEdge);
-  addText(northSouth, 'Optic type', plan?.northSouth?.opticType);
+  if (plan?.northSouth?.notApplicable) {
+    northSouth.push({ label: 'N/A', value: 'Yes' });
+  } else {
+    addQuantity(northSouth, 'Quantity host to leaf', plan?.northSouth?.hostToLeaf);
+    addQuantity(northSouth, 'Quantity leaf to spine', plan?.northSouth?.leafToSpine);
+    addQuantity(northSouth, 'Quantity spine to edge', plan?.northSouth?.spineToEdge);
+    addText(northSouth, 'Optic type', plan?.northSouth?.opticType);
+  }
   const eastWest: ReportField[] = [];
-  addQuantity(eastWest, 'Quantity host to leaf', plan?.eastWest?.hostToLeaf);
-  addQuantity(eastWest, 'Quantity leaf to spine', plan?.eastWest?.leafToSpine);
-  addQuantity(eastWest, 'Quantity spine to superspine', plan?.eastWest?.spineToSuperspine);
-  addText(eastWest, 'Optic type', plan?.eastWest?.opticType);
+  if (plan?.eastWest?.notApplicable) {
+    eastWest.push({ label: 'N/A', value: 'Yes' });
+  } else {
+    addQuantity(eastWest, 'Quantity host to leaf', plan?.eastWest?.hostToLeaf);
+    addQuantity(eastWest, 'Quantity leaf to spine', plan?.eastWest?.leafToSpine);
+    addQuantity(eastWest, 'Quantity spine to superspine', plan?.eastWest?.spineToSuperspine);
+    addText(eastWest, 'Optic type', plan?.eastWest?.opticType);
+  }
   const management: ReportField[] = [];
   addQuantity(
     management,
@@ -205,12 +213,27 @@ function transceiverParts(site: SiteBod): ReportPart[] {
   );
 }
 
-function subnetPart(heading: string, lines: SubnetVlanLine[] | undefined): ReportPart | null {
+function subnetPart(
+  heading: string,
+  lines: SubnetVlanLine[] | undefined,
+  backend = false,
+): ReportPart | null {
   const rows = (lines ?? [])
-    .map((line) => [text(line?.subnet), text(line?.vlan)] as [string, string])
-    .filter(([subnet, vlan]) => subnet || vlan);
+    .map((line) => {
+      const subnet = text(line?.subnet);
+      const vlan = text(line?.vlan);
+      const role = text(line?.role);
+      if (backend) return [subnet, vlan, role];
+      return [subnet, vlan];
+    })
+    .filter((row) => row.some((cell) => cell));
   if (!rows.length) return null;
-  return { kind: 'table', heading, headers: ['IP subnet', 'VLAN'], rows };
+  return {
+    kind: 'table',
+    heading,
+    headers: backend ? ['IP subnet', 'VLAN', 'Device'] : ['IP subnet', 'VLAN'],
+    rows,
+  };
 }
 
 function quantityText(value: RackQuantity | undefined): string {
@@ -387,11 +410,14 @@ export function buildDistributionReport(
   pushSection(
     sections,
     'IP Subnet and VLAN',
-    SUBNET_VLAN_GROUPS.map((group) => subnetPart(group.label, site.subnetVlans?.[group.key])),
+    SUBNET_VLAN_GROUPS.map((group) =>
+      subnetPart(group.label, site.subnetVlans?.[group.key], group.key === 'backend'),
+    ),
   );
 
   const rackRows = RACK_LINES.flatMap((line) => {
     const row = site.racks?.[line.key];
+    if (row?.notApplicable) return [[line.label, 'N/A', '', '']];
     const quantity = quantityText(row?.quantity);
     const standard = text(row?.standard);
     const cooling = text(row?.cooling);
@@ -412,18 +438,26 @@ export function buildDistributionReport(
   ]);
 
   const cpu: ReportField[] = [];
-  addNumber(cpu, 'CPU nodes', site.cpu?.nodeCount);
-  addNumber(cpu, 'CPU racks', site.cpu?.rackCount);
-  addText(cpu, 'CPU vendor', site.cpu?.vendor);
-  addText(cpu, 'CPU current standard version', site.cpu?.currentStandardVersion);
-  addText(cpu, 'CPU notes', site.cpu?.notes);
+  if (site.cpu?.notApplicable) {
+    cpu.push({ label: 'N/A', value: 'Yes' });
+  } else {
+    addNumber(cpu, 'CPU nodes', site.cpu?.nodeCount);
+    addNumber(cpu, 'CPU racks', site.cpu?.rackCount);
+    addText(cpu, 'CPU vendor', site.cpu?.vendor);
+    addText(cpu, 'CPU current standard version', site.cpu?.currentStandardVersion);
+    addText(cpu, 'CPU notes', site.cpu?.notes);
+  }
   const storage: ReportField[] = [];
-  addNumber(storage, 'Storage nodes', site.storage?.nodeCount);
-  addNumber(storage, 'Storage racks', site.storage?.rackCount);
-  addNumber(storage, 'Total storage (PB)', site.storage?.capacityPb);
-  addText(storage, 'Storage vendor', site.storage?.vendor);
-  addText(storage, 'Storage current standard version', site.storage?.currentStandardVersion);
-  addText(storage, 'Storage notes', site.storage?.notes);
+  if (site.storage?.notApplicable) {
+    storage.push({ label: 'N/A', value: 'Yes' });
+  } else {
+    addNumber(storage, 'Storage nodes', site.storage?.nodeCount);
+    addNumber(storage, 'Storage racks', site.storage?.rackCount);
+    addNumber(storage, 'Total storage (PB)', site.storage?.capacityPb);
+    addText(storage, 'Storage vendor', site.storage?.vendor);
+    addText(storage, 'Storage current standard version', site.storage?.currentStandardVersion);
+    addText(storage, 'Storage notes', site.storage?.notes);
+  }
   pushSection(sections, 'CPU & storage', [
     fieldsPart('CPU', cpu),
     fieldsPart('Storage', storage),
@@ -443,6 +477,7 @@ export function buildDistributionReport(
   addText(netris, 'Version', site.netris?.version);
   addText(netris, 'Deployment', site.netris?.deployment);
   addNumber(netris, 'Controller count', site.netris?.controllerCount);
+  addNumber(netris, 'Softgate count', site.netris?.softgateCount);
   addText(netris, 'Placement', site.netris?.placement);
   addText(netris, 'Notes', site.netris?.notes);
   pushSection(sections, 'Netris', [fieldsPart(undefined, netris)]);

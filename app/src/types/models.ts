@@ -24,10 +24,16 @@ export type CoolingCapability = 'liquid' | 'liquid/air' | 'air' | '';
 /** Rack-line count. `N/A` is stored apart from zero. */
 export type RackQuantity = number | 'N/A';
 
-/** One IP subnet and VLAN on a group line. */
+/** Backend subnet lines name the device that line serves. Other groups have no role. */
+export const BACKEND_SUBNET_ROLES = ['iDRAC', 'PDU', 'Switches'] as const;
+export type BackendSubnetRole = (typeof BACKEND_SUBNET_ROLES)[number] | '';
+
+/** One IP subnet and VLAN on a group line. Backend lines also carry a device role. */
 export interface SubnetVlanLine {
   subnet: string;
   vlan: string;
+  /** Backend lines only. Empty until chosen. Absent on the other groups. */
+  role?: BackendSubnetRole;
 }
 
 /** Groups on the IP Subnet and VLAN panel. Each holds one or more lines. */
@@ -44,6 +50,8 @@ export type SubnetVlanGroupKey = (typeof SUBNET_VLAN_GROUPS)[number]['key'];
 export type SubnetVlanPlan = Record<SubnetVlanGroupKey, SubnetVlanLine[]>;
 
 export interface RackLine {
+  /** Checked N/A skips quantity, rack type, and line cooling. Off on older records. */
+  notApplicable: boolean;
   quantity: RackQuantity;
   standard: RackStandard;
   /** Line cooling. Empty on older records. Not the Racks-section cooling. */
@@ -277,6 +285,8 @@ export type OpticType = (typeof OPTIC_TYPES)[number] | '';
 
 /** North-South transceiver quantities. Null until this site enters one. */
 export interface NorthSouthTransceivers {
+  /** Checked N/A is a valid response and the quantities and optic are not required. */
+  notApplicable: boolean;
   hostToLeaf: number | null;
   leafToSpine: number | null;
   spineToEdge: number | null;
@@ -285,6 +295,8 @@ export interface NorthSouthTransceivers {
 
 /** East-West transceiver quantities. Null until this site enters one. */
 export interface EastWestTransceivers {
+  /** Checked N/A is a valid response and the quantities and optic are not required. */
+  notApplicable: boolean;
   hostToLeaf: number | null;
   leafToSpine: number | null;
   spineToSuperspine: number | null;
@@ -320,6 +332,8 @@ export interface NetworkSwitchPlan {
 }
 
 export interface CpuPlan {
+  /** Checked N/A drops the rest of the CPU fields and is a valid response. */
+  notApplicable: boolean;
   nodeCount: number;
   rackCount: number;
   /** OEM / vendor for CPU nodes. Empty on records that have not been filled. */
@@ -330,6 +344,8 @@ export interface CpuPlan {
 }
 
 export interface StoragePlan {
+  /** Checked N/A drops the rest of the storage fields and is a valid response. */
+  notApplicable: boolean;
   nodeCount: number;
   /** Total storage in PB. The only storage-capacity number on the site. */
   capacityPb: number;
@@ -370,6 +386,8 @@ export interface NetrisPlan {
   version: string;
   deployment: NetrisDeployment;
   controllerCount: number;
+  /** Softgate count. Null until entered. 0 is a stored count. */
+  softgateCount: number | null;
   placement: string;
   notes: string;
 }

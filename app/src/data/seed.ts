@@ -217,6 +217,7 @@ export function blankNetris(): NetrisPlan {
     version: '',
     deployment: '',
     controllerCount: 0,
+    softgateCount: null,
     placement: '',
     notes: '',
   };
@@ -262,6 +263,7 @@ export function blankSiteBod(templateId: string): Omit<SiteBod, 'id' | 'createdA
     northSouth: blankNetworkSwitchPlan(),
     eastWest: blankNetworkSwitchPlan(),
     cpu: {
+      notApplicable: false,
       nodeCount: 0,
       rackCount: 0,
       vendor: '',
@@ -269,6 +271,7 @@ export function blankSiteBod(templateId: string): Omit<SiteBod, 'id' | 'createdA
       notes: '',
     },
     storage: {
+      notApplicable: false,
       nodeCount: 0,
       capacityPb: 0,
       rackCount: 0,
