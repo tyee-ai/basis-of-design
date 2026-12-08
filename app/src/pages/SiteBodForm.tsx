@@ -504,7 +504,7 @@ function SiteBodEditor() {
                 className="btn"
                 onClick={() => {
                   const json = actions.exportSiteBodJson(existing.id);
-                  const safe = (existing.siteCode || existing.name || existing.id)
+                  const safe = (existing.name || existing.siteCode || existing.id)
                     .replace(/[^\w.-]+/g, '_');
                   downloadJson(`${safe}-site-bod.json`, JSON.parse(json));
                   setToast('Exported site BoD JSON');
@@ -1700,7 +1700,7 @@ function SiteBodEditor() {
                         void downloadSiteArtifact(
                           existing.id,
                           form.artifactFileName ||
-                            `${form.siteCode || form.name || 'site'}.docx`,
+                            `${form.name || form.siteCode || 'site'}.docx`,
                         ).catch((err) => {
                           setToast(
                             err instanceof Error

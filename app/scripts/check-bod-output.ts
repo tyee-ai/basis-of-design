@@ -1,6 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
-import { blankSiteBod, emptyRackMatrix } from '../src/data/seed';
+import { defaultCatalog } from '../src/data/catalog';
+import { blankSiteBod, defaultStandards, emptyRackMatrix } from '../src/data/seed';
+import { buildPackage } from '../src/lib/packages';
 import { bodDocumentBytes } from '../src/lib/bodDocx';
 import { bodBlockText, buildBodDocument, tableValue } from '../src/lib/bodOutput';
 import { buildDistributionReport, distributionReportHtml } from '../src/lib/distributionReport';
@@ -379,5 +381,19 @@ for (const needle of [
 }
 assert(!extracted.includes('eStruxture'), 'docx customer was filled');
 assert(!extracted.includes('Lightning'), 'docx prepared-by example was copied');
+
+eq(doc.filename, 'Harbor_Hall_BoD-basis-of-design.docx', 'word filename uses the project name');
+const namedReport = buildDistributionReport(filled);
+eq(
+  namedReport.filename,
+  'Harbor_Hall_BoD-distribution-report.html',
+  'distribution report filename uses the project name',
+);
+eq(
+  buildPackage('facility', filled, defaultStandards(), defaultCatalog(), rack).filename,
+  'Harbor_Hall_BoD-facility-package.md',
+  'package filename uses the project name',
+);
+assert(!doc.filename.startsWith('HBR1'), 'word filename is not taken from the site code');
 
 console.log(`ok ${doc.filename} ${bytes.length} bytes`);

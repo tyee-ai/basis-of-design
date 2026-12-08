@@ -189,10 +189,12 @@ class SiteBodStore:
             self._write_index(ids)
 
     def rename(self, site_id: str, new_name: object) -> dict:
-        """Set the site project name and remove the previous name from this site's files.
+        """Set the site project name and make this site's documents use that name.
 
+        Word, distribution report, package, and export filenames follow the new
+        project name, and the previous name is removed from their contents.
         Other sites, the index, and the rest of the data directory are left in place.
-        A site with no generated Word or report files is still renamed.
+        A site with no generated files is still renamed.
         """
         with self._lock:
             self._check_id(site_id)
@@ -214,7 +216,8 @@ class SiteBodStore:
             if old_name == cleaned:
                 return self._one(site_id)
 
-            pairs = _name_replacements(old_name, cleaned)
+            site_code = record.get("siteCode") if isinstance(record.get("siteCode"), str) else ""
+            pairs = _rename_replacements(old_name, cleaned, site_code)
             files, renames = self._rename_plan(folder, pairs)
             scrubbed = _replace_json_value(record, pairs)
             if not isinstance(scrubbed, dict):
@@ -535,8 +538,20 @@ def _now_iso() -> str:
 
 
 def _safe_token(value: str) -> str:
-    """Filename token used by generated Word and distribution-report downloads."""
+    """Filename token for generated documents. Matches the browser download names."""
     return re.sub(r"[^A-Za-z0-9_.-]+", "_", value)
+
+
+# Generated downloads. Rename retargets these so a stored copy follows the project name.
+_DOCUMENT_SUFFIXES = (
+    "-basis-of-design.docx",
+    "-distribution-report.html",
+    "-facility-package.md",
+    "-network-package.md",
+    "-deployment-package.md",
+    "-procurement-package.md",
+    "-site-bod.json",
+)
 
 
 def _xml_escape(value: str) -> str:
@@ -571,6 +586,51 @@ def _name_replacements(old_name: str, new_name: str) -> list[tuple[str, str]]:
         add(safe_src, safe_dst)
     for src, dst in list(pairs):
         add(_xml_escape(src), _xml_escape(dst))
+    pairs.sort(key=lambda item: len(item[0]), reverse=True)
+    return pairs
+
+
+def _document_filename_replacements(old_name: str, new_name: str, site_code: str) -> list[tuple[str, str]]:
+    """Point saved Word, report, package, and export filenames at the new project name.
+
+    Older downloads were named from the site code. Those files do not contain the
+    project name, so a text replace of the old name would leave them behind.
+    """
+    new_token = _safe_token(new_name.strip()) if isinstance(new_name, str) else ""
+    if not new_token:
+        return []
+    stems: list[str] = []
+    old = old_name.strip() if isinstance(old_name, str) else ""
+    if old:
+        old_token = _safe_token(old)
+        if old_token and old_token != new_token:
+            stems.append(old_token)
+    code = site_code.strip() if isinstance(site_code, str) else ""
+    if code:
+        code_token = _safe_token(code)
+        if code_token and code_token != new_token and code_token not in stems:
+            stems.append(code_token)
+    pairs: list[tuple[str, str]] = []
+    seen: set[str] = set()
+    for stem in stems:
+        for suffix in _DOCUMENT_SUFFIXES:
+            src = f"{stem}{suffix}"
+            dst = f"{new_token}{suffix}"
+            if src == dst or src in seen:
+                continue
+            seen.add(src)
+            pairs.append((src, dst))
+    return pairs
+
+
+def _rename_replacements(old_name: str, new_name: str, site_code: str) -> list[tuple[str, str]]:
+    pairs = _name_replacements(old_name, new_name)
+    seen = {src for src, _dst in pairs}
+    for src, dst in _document_filename_replacements(old_name, new_name, site_code):
+        if src in seen or src == dst:
+            continue
+        pairs.append((src, dst))
+        seen.add(src)
     pairs.sort(key=lambda item: len(item[0]), reverse=True)
     return pairs
 

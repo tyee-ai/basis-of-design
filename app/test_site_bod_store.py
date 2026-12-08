@@ -1603,6 +1603,107 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(missing.exception.status, 404)
         self.assertTrue((data_root / "keep-me.txt").is_file())
 
+    def test_rename_documents_follow_the_project_name(self) -> None:
+        old = "SEA1 - C11 Build - SLC32"
+        new = "SEA1-Lab"
+        site_id = "bod-sea1"
+        other_id = "bod-sea-other"
+        docx = io.BytesIO()
+        with zipfile.ZipFile(docx, "w") as archive:
+            archive.writestr(
+                "word/document.xml",
+                f'<?xml version="1.0"?><w:t>Project {old}</w:t><w:t>Site code SEA1</w:t>',
+            )
+        payload = docx.getvalue()
+        self.store.upsert(
+            site_id,
+            {
+                "id": site_id,
+                "name": old,
+                "siteCode": "SEA1",
+                "notes": f"Brief for {old}",
+                "artifactFileName": "SEA1-basis-of-design.docx",
+                "artifactBody": "",
+                "artifactBinaryBase64": base64.b64encode(payload).decode("ascii"),
+            },
+            artifact=base64.b64encode(payload).decode("ascii"),
+            rack=None,
+        )
+        self.store.upsert(
+            other_id,
+            {
+                "id": other_id,
+                "name": "Harbor Keep",
+                "siteCode": "HBR",
+                "notes": f"Leave {old} here",
+                "artifactFileName": "SEA1-basis-of-design.docx",
+                "artifactBinaryBase64": "",
+            },
+            artifact="",
+            rack=None,
+        )
+        folder = Path(self.tmp.name) / "site-bods" / site_id
+        (folder / "SEA1-basis-of-design.docx").write_bytes(payload)
+        (folder / "SEA1-distribution-report.html").write_text(
+            f"<h1>{old}</h1><p>SEA1-distribution-report.html</p><p>Site code SEA1</p>\n",
+            encoding="utf-8",
+        )
+        (folder / "SEA1-facility-package.md").write_text(
+            f"# Facility\n\n{old}\n\nSEA1-facility-package.md\n",
+            encoding="utf-8",
+        )
+        (folder / "SEA1-site-bod.json").write_text(
+            json.dumps({"name": old, "file": "SEA1-site-bod.json"}) + "\n",
+            encoding="utf-8",
+        )
+        (folder / "readme.txt").write_text(f"notes about {old}\n", encoding="utf-8")
+        data_root = Path(self.tmp.name)
+        (data_root / "keep-me.txt").write_text(f"do not delete {old}\n", encoding="utf-8")
+        before = self._files(data_root)
+
+        saved = self.store.rename(site_id, new)
+
+        after = self._files(data_root)
+        self._assert_outside_unchanged(before, after, site_id)
+        self._assert_name_absent(folder, old)
+        self._assert_name_absent(folder, "SEA1_-_C11_Build_-_SLC32")
+        self.assertEqual(saved["siteBod"]["name"], new)
+        self.assertEqual(saved["siteBod"]["siteCode"], "SEA1")
+        self.assertEqual(saved["siteBod"]["artifactFileName"], "SEA1-Lab-basis-of-design.docx")
+        self.assertEqual(saved["siteBod"]["notes"], f"Brief for {new}")
+        word = folder / "SEA1-Lab-basis-of-design.docx"
+        report = folder / "SEA1-Lab-distribution-report.html"
+        package = folder / "SEA1-Lab-facility-package.md"
+        exported = folder / "SEA1-Lab-site-bod.json"
+        self.assertTrue(word.is_file())
+        self.assertTrue(report.is_file())
+        self.assertTrue(package.is_file())
+        self.assertTrue(exported.is_file())
+        self.assertFalse((folder / "SEA1-basis-of-design.docx").exists())
+        self.assertFalse((folder / "SEA1-distribution-report.html").exists())
+        self.assertFalse((folder / "SEA1-facility-package.md").exists())
+        self.assertFalse((folder / "SEA1-site-bod.json").exists())
+        with zipfile.ZipFile(word) as archive:
+            xml = archive.read("word/document.xml").decode("utf-8")
+        self.assertIn(f"Project {new}", xml)
+        self.assertIn("Site code SEA1", xml)
+        self.assertNotIn(old, xml)
+        report_text = report.read_text(encoding="utf-8")
+        self.assertIn(new, report_text)
+        self.assertIn("SEA1-Lab-distribution-report.html", report_text)
+        self.assertIn("Site code SEA1", report_text)
+        self.assertNotIn(old, report_text)
+        self.assertIn(new, package.read_text(encoding="utf-8"))
+        self.assertEqual((folder / "readme.txt").read_text(encoding="utf-8"), f"notes about {new}\n")
+        with zipfile.ZipFile(io.BytesIO((folder / "artifact").read_bytes())) as archive:
+            stored = archive.read("word/document.xml").decode("utf-8")
+        self.assertIn(new, stored)
+        self.assertNotIn(old, stored)
+        other = json.loads((data_root / "site-bods" / other_id / "record.json").read_text(encoding="utf-8"))
+        self.assertEqual(other["notes"], f"Leave {old} here")
+        self.assertEqual(other["artifactFileName"], "SEA1-basis-of-design.docx")
+        self.assertEqual((data_root / "keep-me.txt").read_text(encoding="utf-8"), f"do not delete {old}\n")
+
     def test_rename_same_name_does_not_rewrite(self) -> None:
         site_id = "bod-rename-same"
         self.store.upsert(
