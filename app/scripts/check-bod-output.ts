@@ -238,6 +238,7 @@ eq(tableValue(emptyDoc, 'East-West optic type'), '', 'blank ew optic');
 eq(tableValue(emptyDoc, 'Softgate count'), '', 'blank softgate count');
 eq(tableValue(emptyDoc, 'Placement'), '', 'blank netris placement');
 assert(emptyText.includes('6.3 Netris'), 'empty site still has Netris');
+assert(emptyText.includes('6.4 IP Subnet and VLAN'), 'empty site still has subnets');
 eq(
   tableValue(emptyDoc, 'Management network quantity management switch to management aggregation'),
   '',
@@ -323,6 +324,33 @@ const exported = JSON.parse(JSON.stringify(netrisSite)) as {
 assert(exported.netris.softgateCount === 0, 'json export keeps softgate count');
 assert(exported.netris.placement === 'meet-me row', 'json export keeps placement');
 assert(exported.transceivers.northSouth.notApplicable === true, 'json export keeps transceiver N/A');
+
+const subnetSite = saved({
+  id: 'bod-subnet-na',
+  name: 'Subnet N/A',
+  subnetVlans: {
+    frontEnd: [{ notApplicable: true, subnet: '10.1.0.0/24', vlan: '1' }],
+    services: [{ notApplicable: false, subnet: '10.2.0.0/24', vlan: '2' }],
+    storage: [{ notApplicable: false, subnet: '', vlan: '' }],
+    backend: [{ notApplicable: true, subnet: '', vlan: '', role: '' }],
+    management: [{ notApplicable: false, subnet: '', vlan: '' }],
+  },
+});
+const subnetText = bodBlockText(buildBodDocument(subnetSite));
+assert(subnetText.includes('Front End\t1\tN/A'), 'word lists front-end N/A');
+assert(subnetText.includes('Services\t1\t10.2.0.0/24\t2'), 'word lists a filled subnet');
+assert(subnetText.includes('Backend\t1\tN/A'), 'word lists backend N/A');
+assert(!subnetText.includes('10.1.0.0/24'), 'word hides fields on an N/A subnet line');
+const subnetHtml = distributionReportHtml(buildDistributionReport(subnetSite));
+assert(subnetHtml.includes('<h3>Front End</h3>'), 'report lists front end');
+assert(subnetHtml.includes('>N/A<'), 'report shows subnet N/A');
+assert(subnetHtml.includes('>10.2.0.0/24<'), 'report shows a filled subnet');
+assert(!subnetHtml.includes('>10.1.0.0/24<'), 'report hides the N/A line subnet');
+const subnetJson = JSON.parse(JSON.stringify(subnetSite)) as {
+  subnetVlans: { frontEnd: { notApplicable: boolean }[]; backend: { notApplicable: boolean }[] };
+};
+assert(subnetJson.subnetVlans.frontEnd[0].notApplicable === true, 'json keeps front-end N/A');
+assert(subnetJson.subnetVlans.backend[0].notApplicable === true, 'json keeps backend N/A');
 
 const scale = saved({
   id: 'bod-scale',

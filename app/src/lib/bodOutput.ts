@@ -6,7 +6,7 @@ import {
   familyKind,
   kindFromRail,
 } from './gpuPlatform';
-import { RACK_ROLES, REVISION_LABEL } from '../types/models';
+import { RACK_ROLES, REVISION_LABEL, SUBNET_VLAN_GROUPS } from '../types/models';
 import type {
   RackMetric,
   RackRole,
@@ -797,6 +797,35 @@ function transceiverBlocks(site: SiteBod): BodBlock[] {
       pair('Softgate count', storedNumber(netris?.softgateCount)),
       pair('Placement', text(netris?.placement)),
     ]),
+    ...subnetWordBlocks(site),
+  ];
+}
+
+function subnetWordBlocks(site: SiteBod): BodBlock[] {
+  const rows: string[][] = [['Group', 'Line', 'IP subnet', 'VLAN', 'Device']];
+  for (const group of SUBNET_VLAN_GROUPS) {
+    const lines = site.subnetVlans?.[group.key] ?? [];
+    lines.forEach((line, index) => {
+      if (line?.notApplicable) {
+        rows.push([group.label, String(index + 1), 'N/A', '', '']);
+        return;
+      }
+      const subnet = text(line?.subnet);
+      const vlan = text(line?.vlan);
+      const device = group.key === 'backend' ? text(line?.role) : '';
+      if (!subnet && !vlan && !device) return;
+      rows.push([group.label, String(index + 1), subnet, vlan, device]);
+    });
+  }
+  const intro =
+    'Front End, Services, Storage, Backend, and Management. N/A on a line is a stored response and that line has no subnet, VLAN, or device. A blank cell was not entered.';
+  if (rows.length === 1) {
+    return [heading(2, '6.4 IP Subnet and VLAN'), para(intro)];
+  }
+  return [
+    heading(2, '6.4 IP Subnet and VLAN'),
+    para(intro),
+    table(rows.map((row) => row.map((value) => cell(value)))),
   ];
 }
 

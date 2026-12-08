@@ -2,12 +2,12 @@ import type { BackendSubnetRole, SubnetVlanLine, SubnetVlanPlan } from '../types
 import { BACKEND_SUBNET_ROLES, SUBNET_VLAN_GROUPS } from '../types/models';
 
 export function emptySubnetLine(): SubnetVlanLine {
-  return { subnet: '', vlan: '' };
+  return { notApplicable: false, subnet: '', vlan: '' };
 }
 
 /** Backend lines start with an unselected device. Other groups do not carry a role. */
 export function emptyBackendSubnetLine(): SubnetVlanLine {
-  return { subnet: '', vlan: '', role: '' };
+  return { notApplicable: false, subnet: '', vlan: '', role: '' };
 }
 
 function backendRole(value: unknown): BackendSubnetRole {
@@ -39,6 +39,7 @@ function lineFrom(value: unknown, backend: boolean): SubnetVlanLine | null {
   if (!value || typeof value !== 'object') return null;
   const row = value as Record<string, unknown>;
   const line: SubnetVlanLine = {
+    notApplicable: row.notApplicable === true,
     subnet: typeof row.subnet === 'string' ? row.subnet : '',
     vlan: typeof row.vlan === 'string' ? row.vlan : '',
   };
@@ -74,7 +75,7 @@ export function migrateSubnetVlans(
     const subnet = typeof legacy?.ipSubnet === 'string' ? legacy.ipSubnet : '';
     const vlan = typeof legacy?.vlan === 'string' ? legacy.vlan : '';
     if (subnet || vlan) {
-      plan.frontEnd = [{ subnet, vlan }];
+      plan.frontEnd = [{ notApplicable: false, subnet, vlan }];
     }
   }
   return plan;

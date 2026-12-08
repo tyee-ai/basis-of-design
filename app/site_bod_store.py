@@ -1036,6 +1036,9 @@ def _subnet_group_state(lines: object, backend: bool = False) -> str:
         subnet = subnet.strip()
         vlan = vlan.strip()
         role = role.strip()
+        if _marked_na(row.get("notApplicable")):
+            present.append("valid")
+            continue
         if not subnet and not vlan and not (backend and role):
             continue
         role_ok = (not backend) or role in _BACKEND_ROLES
@@ -1058,6 +1061,8 @@ def _subnet_group_problem(label: str, lines: object, backend: bool = False) -> s
         subnet = subnet.strip()
         vlan = vlan.strip()
         role = role.strip()
+        if _marked_na(row.get("notApplicable")):
+            continue
         if not subnet and not vlan and not (backend and role):
             continue
         if not subnet or not vlan:
@@ -1849,7 +1854,7 @@ _HTTP_URL_RE = re.compile(r"^https?://\S+\Z", re.IGNORECASE)
 
 
 def _blank_subnet_line(backend: bool = False) -> dict:
-    line = {"subnet": "", "vlan": ""}
+    line = {"notApplicable": False, "subnet": "", "vlan": ""}
     if backend:
         line["role"] = ""
     return line
@@ -1861,6 +1866,7 @@ def _subnet_line(row: object, backend: bool = False) -> dict | None:
     subnet = row.get("subnet")
     vlan = row.get("vlan")
     line = {
+        "notApplicable": _marked_na(row.get("notApplicable")),
         "subnet": subnet if isinstance(subnet, str) else "",
         "vlan": vlan if isinstance(vlan, str) else "",
     }
@@ -1891,7 +1897,9 @@ def _migrate_subnet_vlans(out: dict) -> None:
         legacy_subnet = out.get("ipSubnet") if isinstance(out.get("ipSubnet"), str) else ""
         legacy_vlan = out.get("vlan") if isinstance(out.get("vlan"), str) else ""
         if legacy_subnet or legacy_vlan:
-            plan["frontEnd"] = [{"subnet": legacy_subnet, "vlan": legacy_vlan}]
+            plan["frontEnd"] = [
+                {"notApplicable": False, "subnet": legacy_subnet, "vlan": legacy_vlan}
+            ]
     out["subnetVlans"] = plan
     out.pop("ipSubnet", None)
     out.pop("vlan", None)

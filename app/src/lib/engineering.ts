@@ -369,6 +369,7 @@ function vlanOk(value: string): boolean {
 }
 
 function subnetLineState(line: SubnetVlanLine | undefined, backend: boolean): FieldState {
+  if (markedNa(line?.notApplicable)) return 'valid';
   const subnet = text(line?.subnet).trim();
   const vlan = text(line?.vlan).trim();
   const role = text(line?.role).trim();
@@ -392,6 +393,7 @@ function subnetGroupProblem(
   backend: boolean,
 ): string {
   for (const line of lines ?? []) {
+    if (markedNa(line?.notApplicable)) continue;
     const subnet = text(line?.subnet).trim();
     const vlan = text(line?.vlan).trim();
     const role = text(line?.role).trim();
@@ -896,7 +898,11 @@ export function evaluateSite(
       'ip-subnet-vlan',
       'IP Subnet and VLAN',
       subnetStates,
-      'Front End, Services, Storage, Backend, and Management each have a subnet and VLAN.',
+      SUBNET_VLAN_GROUPS.map((group) => {
+        const lines = site.subnetVlans?.[group.key] ?? [];
+        const open = lines.filter((line) => !markedNa(line?.notApplicable));
+        return lines.length > 0 && open.length === 0 ? `${group.label} N/A` : group.label;
+      }).join(', '),
       subnetProblems,
     ),
     sectionCheck(
