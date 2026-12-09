@@ -80,6 +80,7 @@ class AuthTests(unittest.TestCase):
             ("PUT", "/api/equipment-catalog", b'{"items":[]}'),
             ("POST", "/api/site-bods/migrate", b'{"siteBods":[]}'),
             ("GET", "/api/reachability", None),
+            ("GET", "/api/google-drive", None),
         ):
             code, payload, _ = self._call(
                 path,
@@ -100,6 +101,26 @@ class AuthTests(unittest.TestCase):
         self.assertEqual(cookie, "")
         code, _, _ = self._call("/api/session")
         self.assertEqual(code, 401)
+
+    def test_google_drive_client_id_requires_login_and_drops_a_bad_value(self) -> None:
+        code, payload, _ = self._call("/api/google-drive")
+        self.assertEqual(code, 401)
+        self.assertEqual(payload["error"], "unauthorized")
+        code, _, cookie = self._login("tester", "tester-secret")
+        self.assertEqual(code, 200)
+        session = cookie.split(";", 1)[0]
+        os.environ["BOD_GOOGLE_CLIENT_ID"] = "not-a-client <script>"
+        try:
+            code, payload, _ = self._call("/api/google-drive", cookie=session)
+            self.assertEqual(code, 200)
+            self.assertEqual(payload, {"clientId": ""})
+            self.assertNotIn("script", json.dumps(payload))
+            os.environ["BOD_GOOGLE_CLIENT_ID"] = "1234567890-abc.apps.googleusercontent.com"
+            code, payload, _ = self._call("/api/google-drive", cookie=session)
+            self.assertEqual(code, 200)
+            self.assertEqual(payload, {"clientId": "1234567890-abc.apps.googleusercontent.com"})
+        finally:
+            os.environ.pop("BOD_GOOGLE_CLIENT_ID", None)
 
     def test_login_cookie_opens_catalog_and_logout_locks_it(self) -> None:
         code, payload, cookie = self._login("tester", "tester-secret")

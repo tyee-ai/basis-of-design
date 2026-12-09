@@ -131,6 +131,29 @@ Inside the mount:
 
 The first time a browser loads the app, if that browser still has site BoDs under `localStorage` key `bod-app-store-v1` and the server has none, those records are uploaded once. After that the server is the list every browser sees. Templates and standards stay in the browser.
 
+### Save to Google Drive
+
+On a saved site, the site list, and the distribution report, **Save to Google Drive** uploads two files into a `Basis of Design` folder in the Google account of the person who clicks the button:
+
+- the Word Basis of Design (`*-basis-of-design.docx`)
+- the distribution report PDF (`*-distribution-report.pdf`)
+
+The files come from the site BoD stored on the server. Use **Save changes** first when the form has edits that are not stored yet.
+
+Google asks that person to choose an account and sign in before anything is uploaded. A browser that is already signed in to Google shows the account chooser; otherwise Google asks for that account's password. The app only receives permission for files it creates (`drive.file`). It does not see the rest of their Drive, and it does not store the access token. Saving the same names again updates those files in that account's folder.
+
+This stays off until the server has a Google OAuth client id:
+
+1. In Google Cloud Console, configure an OAuth consent screen. If the app is in testing, add each Google account that will save files as a test user.
+2. Create an OAuth client of type **Web application**.
+3. Under **Authorized JavaScript origins**, add this site's origin, including the port (for example `https://192.168.1.227:7443`). No redirect URI is used.
+4. Enable the Google Drive API for the project.
+5. Set `BOD_GOOGLE_CLIENT_ID` to that client id (it ends in `.apps.googleusercontent.com`).
+
+The id is public. Do not put a client secret in the app or in git. Until the variable is set, the button explains that and does not open Google.
+
+Share the `Basis of Design` folder from Google Drive with anyone else who needs the files, including whoever runs production. Production still reads its own data directory for the live site list. The Drive folder is the copy of the Word BoD and the distribution report.
+
 ### Login
 
 Every page, and every API route that reads or writes site BoDs or the equipment catalog, requires the single shared account. There is no signup and no password reset. **Log out** in the sidebar returns to the sign-in page.
@@ -160,6 +183,7 @@ docker run --rm -e BOD_HTTPS_PORT=7443 \
 | Site BoDs | `/sites`, `/sites/new`, `/sites/import` | Requirements (site, platform, capacity, SLA, brief), engineering checks, and revision (draft / issued / approved). Stored on the server under `./data/site-bods` |
 | Packages | `/sites/:id/facility`, `/network`, `/deployment`, `/procurement` | Facility, network, deployment, and procurement packages generated from the saved site. Each page can download Markdown. Word `.docx` files are not converted |
 | Distribution report | `/sites/:id/distribution` | One full-data report of the saved site record, for distribution. Empty fields are omitted. Download the print-ready page or print it to PDF. Offered only after the site BoD is saved. Word `.docx` files are not converted |
+| Google Drive | Saved site, site list, and the distribution report | **Save to Google Drive** asks the person who clicks to sign in with Google, then saves the Word BoD and the distribution report PDF to that account |
 | BoD document | Saved site only (`/sites/:id`, the site list, and the distribution report) | Downloads a Word `.docx` in the YVR enhanced outline. Fills mapped create-form and Rack Types slots. Template prose stays. Not offered on `/sites/new`. The distribution report stays |
 | Standards | `/standards/...` | Network Plane Naming, SU Baseline by GPU Family, Data Center Cooling, Power, Equipment catalog, Workflow |
 | Rack types | `/rack-types` | Rack-type summary matrix per site (foundation §3) |

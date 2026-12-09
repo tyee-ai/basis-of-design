@@ -359,6 +359,26 @@ p {
   max-width: 100%;
 }
 
+.drive-save-status {
+  flex: 1 0 100%;
+  color: var(--ink-muted);
+  font-size: 0.92rem;
+  line-height: 1.45;
+}
+
+.drive-save-status p {
+  margin: 0.15rem 0 0;
+}
+
+.drive-save-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.9rem;
+  margin: 0.35rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
 .rename-site {
   display: flex;
   flex-wrap: wrap;

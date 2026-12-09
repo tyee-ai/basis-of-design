@@ -23,6 +23,10 @@ BUILD_TIME = os.environ.get("BUILD_TIME", "unknown")
 SESSION_TTL_SEC = int(os.environ.get("BOD_SESSION_TTL_SEC", str(60 * 60 * 8)))
 DATA_DIR = os.environ.get("BOD_DATA_DIR", "/var/lib/bod")
 MAX_BODY_BYTES = 32 * 1024 * 1024
+# Public OAuth client id. A client secret is not used; the person saving signs in.
+_GOOGLE_CLIENT_ID = re.compile(
+    r"^[0-9A-Za-z][0-9A-Za-z._-]{0,120}\.apps\.googleusercontent\.com\Z"
+)
 
 _store: SiteBodStore | None = None
 _SITE_ID = re.compile(r"^/api/site-bods/([^/]+)$")
@@ -171,6 +175,14 @@ def build_payload() -> dict:
             reverse=True,
         ),
     }
+
+
+def google_client_id() -> str:
+    """OAuth client id for Save to Google Drive, or empty when it is unset or invalid."""
+    raw = os.environ.get("BOD_GOOGLE_CLIENT_ID", "").strip()
+    if _GOOGLE_CLIENT_ID.fullmatch(raw):
+        return raw
+    return ""
 
 
 def client_ip(handler: BaseHTTPRequestHandler) -> str:
@@ -346,6 +358,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/health":
             self._json(200, {"ok": True, "buildTime": BUILD_TIME})
             return
+        if path == "/api/google-drive":
+            self._json(200, {"clientId": google_client_id()})
+            return
         artifact = _SITE_ARTIFACT.match(path)
         if artifact:
             try:
@@ -492,6 +507,10 @@ def main() -> None:
             "bod auth: login disabled; set BOD_AUTH_USERNAME and BOD_AUTH_PASSWORD_HASH",
             flush=True,
         )
+    if google_client_id():
+        print("bod google drive: save enabled", flush=True)
+    else:
+        print("bod google drive: BOD_GOOGLE_CLIENT_ID unset", flush=True)
     get_store()
     httpd = ThreadingHTTPServer((HOST, PORT), Handler)
     print(f"bod status listening on {HOST}:{PORT}", flush=True)

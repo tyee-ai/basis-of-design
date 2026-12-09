@@ -17,6 +17,9 @@ services:
       # Override from an untracked .env; placeholders live in .env.example.
       BOD_AUTH_USERNAME: "${BOD_AUTH_USERNAME:-!nfr4}"
       BOD_AUTH_PASSWORD_HASH: "${BOD_AUTH_PASSWORD_HASH:-scrypt:16384:8:1:bd45lHDQRl8Gn3lK34tZGg:07hCZ9KvEV996mFKOfOjCLU792Q8mO3pTCFQNoWqZEQ}"
+      # OAuth client id for Save to Google Drive. Empty disables the upload.
+      # The person who clicks save signs in with Google. This id is not a secret.
+      BOD_GOOGLE_CLIENT_ID: "${BOD_GOOGLE_CLIENT_ID:-}"
     ports:
       # Host ports are configurable; container still uses nginx 80 / 443
       - "${BOD_HTTP_PORT:-8080}:80"
