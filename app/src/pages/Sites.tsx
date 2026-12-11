@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { RenameSite } from '../components/RenameSite';
+import { SaveToDrive } from '../components/SaveToDrive';
 import { useAppStore, useSiteSync, useStoreActions } from '../hooks/useStore';
 import {
   DOCX_MIME,
@@ -12,7 +13,7 @@ import { REVISION_LABEL } from '../types/models';
 import { downloadSiteArtifact } from '../storage/siteBodApi';
 
 export function Sites() {
-  const { siteBods, templates, rackMatrices } = useAppStore();
+  const { siteBods, templates, rackMatrices, standards, catalog } = useAppStore();
   const sync = useSiteSync();
   const actions = useStoreActions();
 
@@ -132,6 +133,13 @@ export function Sites() {
                   >
                     BoD document
                   </button>
+                  <SaveToDrive
+                    site={s}
+                    rack={rackMatrices.find((row) => row.siteBodId === s.id)}
+                    standards={standards}
+                    catalog={catalog}
+                    templateName={templates.find((t) => t.id === s.templateId)?.name}
+                  />
                   {isDocx ? (
                     <button
                       type="button"

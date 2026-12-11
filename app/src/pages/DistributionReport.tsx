@@ -1,5 +1,6 @@
 import { Link, useParams } from 'react-router-dom';
 import { useAppStore, useSiteSync } from '../hooks/useStore';
+import { SaveToDrive } from '../components/SaveToDrive';
 import { downloadBodDocument } from '../lib/bodDocx';
 import { downloadDistributionFormat, type DistributionFormat } from '../lib/distributionDownload';
 import {
@@ -136,6 +137,13 @@ export function DistributionReport() {
           >
             BoD document
           </button>
+          <SaveToDrive
+            site={site}
+            rack={rack}
+            standards={store.standards}
+            catalog={store.catalog}
+            templateName={templateName}
+          />
           <button type="button" className="btn" onClick={() => window.print()}>
             Print / Save PDF
           </button>

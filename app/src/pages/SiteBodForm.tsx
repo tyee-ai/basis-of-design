@@ -34,6 +34,7 @@ import { cloneSubnetVlanPlan, emptyBackendSubnetLine, emptySubnetLine } from '..
 import { cloneTransceivers, migrateTransceivers } from '../lib/transceivers';
 import { formatWhen } from '../lib/revision';
 import { downloadSiteArtifact } from '../storage/siteBodApi';
+import { SaveToDrive } from '../components/SaveToDrive';
 import { downloadBodDocument } from '../lib/bodDocx';
 import { downloadJson } from '../lib/siteBodImport';
 import {
@@ -506,6 +507,13 @@ function SiteBodEditor() {
               >
                 BoD document
               </button>
+              <SaveToDrive
+                site={existing}
+                rack={store.rackMatrices.find((row) => row.siteBodId === existing.id)}
+                standards={store.standards}
+                catalog={store.catalog}
+                templateName={store.templates.find((row) => row.id === existing.templateId)?.name}
+              />
               <Link className="btn" to={`/rack-types?site=${existing.id}`}>
                 Rack matrix
               </Link>

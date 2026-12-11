@@ -68,3 +68,5 @@ python3 status_server.py
 | Rack types matrix | `/rack-types?site=` | Foundation §3 columns by rack role |
 
 The equipment catalog is stored on the server next to site BoDs (`equipment-catalog.json`). Approval needs a name and a time, and the server rejects it while validation failures remain. Pages and `/api` require the shared login (`BOD_AUTH_USERNAME` / `BOD_AUTH_PASSWORD_HASH`).
+
+**Save to Google Drive**, on a saved site, the site list, and the distribution report, asks the person who clicks to sign in with Google, then uploads the Word BoD and the distribution report PDF to a `Basis of Design` folder in that account. Set `BOD_GOOGLE_CLIENT_ID` to the OAuth web client id (see the repo README). Until it is set, the button does not open Google.
