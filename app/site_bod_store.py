@@ -41,6 +41,7 @@ _RACK_LINE_CHECKS = (
     ("demarc", "Demarc"),
     ("eastWestNetwork", "East-West network"),
     ("northSouthNetwork", "North-South network"),
+    ("expansion", "Expansion"),
 )
 _RACK_LINES = tuple(key for key, _label in _RACK_LINE_CHECKS)
 _CATALOG_SOURCES = frozenset(

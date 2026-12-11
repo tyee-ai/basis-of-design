@@ -245,6 +245,11 @@ eq(tableValue(emptyDoc, 'Softgate count'), '', 'blank softgate count');
 eq(tableValue(emptyDoc, 'Placement'), '', 'blank netris placement');
 assert(emptyText.includes('6.3 Netris'), 'empty site still has Netris');
 assert(emptyText.includes('6.4 IP Subnet and VLAN'), 'empty site still has subnets');
+assert(emptyText.includes('Expansion'), 'empty site still has the expansion rack line');
+eq(tableValue(emptyDoc, 'Expansion'), '', 'expansion N/A stays off');
+eq(tableValue(emptyDoc, 'Expansion quantity'), '0', 'expansion quantity starts empty');
+eq(tableValue(emptyDoc, 'Expansion rack type'), '', 'expansion rack type starts empty');
+eq(tableValue(emptyDoc, 'Expansion cooling'), '', 'expansion cooling starts empty');
 eq(
   tableValue(emptyDoc, 'Management network quantity management switch to management aggregation'),
   '',
@@ -508,5 +513,37 @@ assert(
 const { PDFDocument } = await import('pdf-lib');
 const loadedPdf = await PDFDocument.load(reportPdf);
 assert(loadedPdf.getPageCount() >= 1, 'distribution pdf has a page');
+
+const expansionSite = saved({
+  id: 'bod-expansion',
+  name: 'Expansion Hall',
+  racks: {
+    ...filled.racks,
+    expansion: { notApplicable: true, quantity: 4, standard: '19" rack', cooling: 'air' },
+  },
+});
+const expansionDoc = buildBodDocument(expansionSite);
+eq(tableValue(expansionDoc, 'Expansion'), 'N/A', 'expansion N/A is stored');
+eq(tableValue(expansionDoc, 'Expansion quantity'), '', 'N/A hides expansion quantity');
+eq(tableValue(expansionDoc, 'Expansion rack type'), '', 'N/A hides expansion rack type');
+eq(tableValue(expansionDoc, 'Expansion cooling'), '', 'N/A hides expansion cooling');
+const expansionReport = buildDistributionReport(expansionSite);
+const expansionRacks = expansionReport.sections.find((section) => section.heading === 'Racks');
+assert(expansionRacks, 'distribution lists racks');
+const expansionTable = expansionRacks.parts.find((part) => part.kind === 'table');
+assert(expansionTable && expansionTable.kind === 'table', 'rack table');
+if (expansionTable && expansionTable.kind === 'table') {
+  const expansionRow = expansionTable.rows.find((row) => row[0] === 'Expansion');
+  const northRow = expansionTable.rows.find((row) => row[0] === 'North-South network');
+  assert(expansionRow && northRow, 'expansion and north-south rows');
+  if (expansionRow && northRow) {
+    assert(
+      expansionTable.rows.indexOf(expansionRow) === expansionTable.rows.indexOf(northRow) + 1,
+      'expansion sits under north-south',
+    );
+    eq(expansionRow[1], 'N/A', 'distribution expansion N/A');
+    eq(expansionRow[2], '', 'distribution hides rack type');
+  }
+}
 
 console.log(`ok ${doc.filename} ${bytes.length} bytes`);

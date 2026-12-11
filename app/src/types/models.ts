@@ -70,6 +70,8 @@ export interface SiteRackPlan {
   eastWestNetwork: RackLine;
   /** North-South network racks. Quantity 0 on records that predate this line. */
   northSouthNetwork: RackLine;
+  /** Expansion racks. Empty, with N/A off, on records that predate this line. */
+  expansion: RackLine;
   cooling: RackCooling;
 }
 
