@@ -257,6 +257,7 @@ function facilityPackage(
               ['demarc', 'Demarc'],
               ['eastWestNetwork', 'East-West network'],
               ['northSouthNetwork', 'North-South network'],
+              ['expansion', 'Expansion'],
             ] as const
           ).map(([key, label]) => {
             const line = site.racks?.[key];

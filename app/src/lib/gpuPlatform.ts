@@ -177,6 +177,7 @@ const RACK_LINES = [
   'demarc',
   'eastWestNetwork',
   'northSouthNetwork',
+  'expansion',
 ] as const;
 
 export function emptyRackPlan(cooling: RackCooling = ''): SiteRackPlan {
@@ -194,6 +195,7 @@ export function emptyRackPlan(cooling: RackCooling = ''): SiteRackPlan {
     demarc: line(),
     eastWestNetwork: line(),
     northSouthNetwork: line(),
+    expansion: line(),
     cooling,
   };
 }

@@ -734,6 +734,31 @@ function rackBlocks(site: SiteBod, rack: RackTypeMatrix | undefined, counts: Ins
       [cell('36°C'), cell('15.8'), cell('142.2'), cell('21.8'), cell('196.2')],
       [cell('40°C'), cell('24.1'), cell('216.9'), cell('21.8'), cell('196.2')],
     ]),
+    ...expansionRackBlocks(site),
+  ];
+}
+
+function expansionRackBlocks(site: SiteBod): BodBlock[] {
+  const line = site.racks?.expansion;
+  const skipped = line?.notApplicable === true;
+  const quantity =
+    line?.quantity === 'N/A'
+      ? 'N/A'
+      : typeof line?.quantity === 'number' && Number.isFinite(line.quantity)
+        ? String(line.quantity)
+        : '';
+  return [
+    heading(3, 'Expansion'),
+    para(
+      'Expansion racks sit with the other rack lines. N/A is a stored response and that line has no quantity, rack type, or cooling.',
+    ),
+    table([
+      pair('Field', 'This site'),
+      pair('Expansion', skipped ? 'N/A' : ''),
+      pair('Expansion quantity', skipped ? '' : quantity),
+      pair('Expansion rack type', skipped ? '' : text(line?.standard)),
+      pair('Expansion cooling', skipped ? '' : text(line?.cooling)),
+    ]),
   ];
 }
 

@@ -97,7 +97,15 @@ const KNOWN_SITE_KEYS = new Set([
 ]);
 
 const RACK_LINES: {
-  key: 'gpu' | 'cpu' | 'storage' | 'edge' | 'demarc' | 'eastWestNetwork' | 'northSouthNetwork';
+  key:
+    | 'gpu'
+    | 'cpu'
+    | 'storage'
+    | 'edge'
+    | 'demarc'
+    | 'eastWestNetwork'
+    | 'northSouthNetwork'
+    | 'expansion';
   label: string;
 }[] = [
   { key: 'gpu', label: 'GPU racks' },
@@ -107,6 +115,7 @@ const RACK_LINES: {
   { key: 'demarc', label: 'Demarc racks' },
   { key: 'eastWestNetwork', label: 'East-West network' },
   { key: 'northSouthNetwork', label: 'North-South network' },
+  { key: 'expansion', label: 'Expansion' },
 ];
 
 function text(value: unknown): string {

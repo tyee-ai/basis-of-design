@@ -280,6 +280,7 @@ const RACK_LINE_KEYS = [
   ['demarc', 'Demarc'],
   ['eastWestNetwork', 'East-West network'],
   ['northSouthNetwork', 'North-South network'],
+  ['expansion', 'Expansion'],
 ] as const;
 
 function sectionStatus(states: FieldState[]): CheckStatus {
@@ -976,6 +977,11 @@ export function evaluateSite(
           markedNa(rackLines?.northSouthNetwork?.notApplicable)
             ? 'N/A'
             : rackQuantityText(rackLines?.northSouthNetwork?.quantity)
+        }`,
+        `Expansion ${
+          markedNa(rackLines?.expansion?.notApplicable)
+            ? 'N/A'
+            : rackQuantityText(rackLines?.expansion?.quantity)
         }`,
       ].join(' · '),
       rackProblems,

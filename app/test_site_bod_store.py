@@ -241,6 +241,7 @@ class StoreTests(unittest.TestCase):
                 "demarc": rack_line,
                 "eastWestNetwork": rack_line,
                 "northSouthNetwork": rack_line,
+                "expansion": rack_line,
                 "cooling": "liquid",
             },
             "validation": {"checkedAt": "2026-12-05T20:00:00.000Z", "failures": []},
@@ -1030,8 +1031,13 @@ class StoreTests(unittest.TestCase):
         self.assertIsInstance(opened["racks"]["northSouthNetwork"]["quantity"], int)
         self.assertEqual(opened["racks"]["eastWestNetwork"]["standard"], "")
         self.assertEqual(opened["racks"]["northSouthNetwork"]["cooling"], "")
+        self.assertEqual(opened["racks"]["expansion"]["quantity"], 0)
+        self.assertIs(opened["racks"]["expansion"]["notApplicable"], False)
+        self.assertEqual(opened["racks"]["expansion"]["standard"], "")
+        self.assertEqual(opened["racks"]["expansion"]["cooling"], "")
         details = {row["id"]: row["detail"] for row in canonical_failures(opened)}
         self.assertIn("East-West network", details["racks"])
+        self.assertIn("Expansion", details["racks"])
         self.assertIn("North-South network", details["racks"])
 
     def test_subnet_vlan_groups_persist(self) -> None:
