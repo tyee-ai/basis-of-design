@@ -457,6 +457,13 @@ class Handler(BaseHTTPRequestHandler):
                 rack = body.get("rackMatrix") if "rackMatrix" in body else None
                 if rack is not None and not isinstance(rack, dict):
                     raise SiteBodError("rack_must_be_object")
+                for secret in ("password", "passwordHash", "passwd"):
+                    raw.pop(secret, None)
+                session_user = auth.user_from_cookie(self.headers.get("Cookie"))
+                if isinstance(session_user, str) and session_user:
+                    raw["loginUser"] = session_user
+                else:
+                    raw.pop("loginUser", None)
                 saved = get_store().upsert(
                     unquote(site.group(1)),
                     raw,

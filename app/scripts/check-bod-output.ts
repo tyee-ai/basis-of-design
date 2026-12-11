@@ -38,6 +38,7 @@ const filled = saved({
   id: 'bod-hbr',
   name: 'Harbor Hall BoD',
   preparedBy: 'Case Writer',
+  loginUser: 'tpm',
   siteCode: 'HBR1',
   location: 'Tacoma, WA, USA',
   projectType: 'New',
@@ -102,6 +103,7 @@ const text = bodBlockText(doc);
 eq(tableValue(doc, 'Customer / operator'), '', 'customer');
 eq(tableValue(doc, 'Issued to'), '', 'issued to');
 eq(tableValue(doc, 'Prepared by'), 'Case Writer', 'prepared by');
+eq(tableValue(doc, 'Login user'), 'tpm', 'login user');
 eq(tableValue(doc, 'Project'), 'Harbor Hall BoD', 'project');
 eq(tableValue(doc, 'Location'), 'Tacoma, WA, USA', 'location');
 eq(tableValue(doc, 'GPU family'), 'B300', 'gpu family');
@@ -219,6 +221,7 @@ const emptyText = bodBlockText(emptyDoc);
 eq(tableValue(emptyDoc, 'Customer / operator'), '', 'empty customer');
 eq(tableValue(emptyDoc, 'Issued to'), '', 'empty issued to');
 eq(tableValue(emptyDoc, 'Prepared by'), '', 'empty prepared by');
+eq(tableValue(emptyDoc, 'Login user'), '', 'empty login user');
 eq(tableValue(emptyDoc, 'Integrator / OEM build'), 'or [TBD]', 'oem guidance');
 eq(tableValue(emptyDoc, 'Revision / date'), 'Draft /', 'draft date stays blank');
 eq(tableValue(emptyDoc, 'CDU vendor (this instance)'), '', 'perimeter has no vendor');
@@ -471,6 +474,8 @@ for (const needle of [
   '8. Technology Design Standards (Internal Reference)',
   'Appendix — Planning numbers and caveats',
   'Example CDU Co',
+  'Login user',
+  'tpm',
   '2 SUs / 18 nodes / 144 GPUs',
   '2300 / 90.6',
 ]) {
@@ -486,6 +491,21 @@ eq(
   'Harbor_Hall_BoD-distribution-report.html',
   'distribution report filename uses the project name',
 );
+assert(
+  distributionReportHtml(namedReport).includes('<dt>Login user</dt><dd>tpm</dd>'),
+  'distribution report shows the stored login user',
+);
+assert(
+  distributionReportHtml(buildDistributionReport(empty)).includes('<dt>Login user</dt><dd></dd>'),
+  'distribution report leaves a missing login user blank',
+);
+assert(
+  buildPackage('facility', filled, defaultStandards(), defaultCatalog(), rack).markdown.includes(
+    'Login user: tpm.',
+  ),
+  'package names the stored login user',
+);
+assert(!emptyText.includes('tpm'), 'empty record does not invent a login user');
 eq(
   buildPackage('facility', filled, defaultStandards(), defaultCatalog(), rack).filename,
   'Harbor_Hall_BoD-facility-package.md',

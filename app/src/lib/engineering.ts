@@ -857,7 +857,9 @@ export function evaluateSite(
       'site-project-name',
       'Site Project Name',
       nameStates,
-      [text(site.name).trim(), text(site.preparedBy).trim()].filter(Boolean).join(' · '),
+      [text(site.name).trim(), text(site.preparedBy).trim(), text(site.loginUser).trim()]
+        .filter(Boolean)
+        .join(' · '),
       nameProblems,
     ),
     sectionCheck(

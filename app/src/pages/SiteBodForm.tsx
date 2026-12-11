@@ -180,6 +180,7 @@ function siteFields(
     templateId: site.templateId,
     name: site.name,
     preparedBy: site.preparedBy,
+    loginUser: site.loginUser ?? '',
     projectType: site.projectType,
     projectDetail: site.projectDetail,
     targetUse: site.targetUse,
@@ -640,6 +641,10 @@ function SiteBodEditor() {
                 placeholder="Name of the preparer"
                 required
               />
+            </div>
+            <div className="field optional">
+              <label htmlFor="loginUser">Login user</label>
+              <input id="loginUser" value={form.loginUser} readOnly />
             </div>
           </div>
         </FormPanel>

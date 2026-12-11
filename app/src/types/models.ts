@@ -422,6 +422,11 @@ export interface SiteBod extends SiteCoolingImplementation {
   name: string;
   /** Who prepared this BoD. Empty until written, including on older records. */
   preparedBy: string;
+  /**
+   * Login account that saved this record. Empty on records saved before this
+   * field existed. Never a password.
+   */
+  loginUser: string;
   /** Type of project. Empty until chosen, including on older records. */
   projectType: ProjectType;
   /** Free-text detail of the project. Empty until written. */

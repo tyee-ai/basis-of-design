@@ -240,6 +240,7 @@ export function blankSiteBod(templateId: string): Omit<SiteBod, 'id' | 'createdA
     templateId,
     name: '',
     preparedBy: '',
+    loginUser: '',
     projectType: '',
     projectDetail: '',
     targetUse: '',
