@@ -1999,6 +1999,8 @@ class ApiTests(unittest.TestCase):
         )
         os.environ.pop("BOD_AUTH_USERNAME_2", None)
         os.environ.pop("BOD_AUTH_PASSWORD_HASH_2", None)
+        os.environ.pop("BOD_AUTH_USERNAME_3", None)
+        os.environ.pop("BOD_AUTH_PASSWORD_HASH_3", None)
         os.environ["BOD_AUTH_SESSION_SECRET"] = "test-session-secret"
         os.environ["BOD_AUTH_SESSION_TTL_SEC"] = "43200"
         status_server.configure_store(SiteBodStore(self.tmp.name))

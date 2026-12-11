@@ -30,6 +30,8 @@ class AuthTests(unittest.TestCase):
         os.environ["BOD_AUTH_PASSWORD_HASH"] = _hash("tester-secret")
         os.environ.pop("BOD_AUTH_USERNAME_2", None)
         os.environ.pop("BOD_AUTH_PASSWORD_HASH_2", None)
+        os.environ.pop("BOD_AUTH_USERNAME_3", None)
+        os.environ.pop("BOD_AUTH_PASSWORD_HASH_3", None)
         os.environ["BOD_AUTH_SESSION_SECRET"] = "test-session-secret"
         os.environ["BOD_AUTH_SESSION_TTL_SEC"] = "43200"
         status_server.configure_store(SiteBodStore(self.tmp.name))
@@ -208,6 +210,46 @@ class AuthTests(unittest.TestCase):
         self.assertEqual(code, 401)
         self.assertEqual(payload, {"error": "invalid_credentials"})
         self.assertEqual(cookie, "")
+
+    def test_third_account_signs_in_beside_the_others(self) -> None:
+        os.environ["BOD_AUTH_USERNAME_2"] = "tpm"
+        os.environ["BOD_AUTH_PASSWORD_HASH_2"] = _hash("second-secret")
+        os.environ["BOD_AUTH_USERNAME_3"] = "drew"
+        os.environ["BOD_AUTH_PASSWORD_HASH_3"] = _hash("third-secret")
+        for username, password in (
+            ("tester", "tester-secret"),
+            ("tpm", "second-secret"),
+            ("drew", "third-secret"),
+        ):
+            code, payload, cookie = self._login(username, password)
+            self.assertEqual(code, 200, username)
+            self.assertEqual(payload["username"], username)
+            self.assertNotIn(password, json.dumps(payload))
+            self.assertNotIn(password, cookie)
+            session = cookie.split(";", 1)[0]
+            code, body, _ = self._call("/api/session", cookie=session)
+            self.assertEqual(code, 200, username)
+            self.assertEqual(body["username"], username)
+
+        for username, password in (
+            ("tester", "not-the-password"),
+            ("tpm", "not-the-password"),
+            ("drew", "not-the-password"),
+            ("tester", "third-secret"),
+            ("tpm", "third-secret"),
+            ("drew", "tester-secret"),
+            ("drew", "second-secret"),
+            ("someone", "third-secret"),
+        ):
+            code, payload, cookie = self._login(username, password)
+            self.assertEqual(code, 401, username)
+            self.assertEqual(payload, {"error": "invalid_credentials"})
+            self.assertEqual(cookie, "")
+            self.assertNotIn(password, json.dumps(payload))
+
+        self.assertEqual(auth.user_from_token(auth.issue_token()), "tester")
+        self.assertEqual(auth.user_from_token(auth.issue_token("tpm")), "tpm")
+        self.assertEqual(auth.user_from_token(auth.issue_token("drew")), "drew")
 
 
 if __name__ == "__main__":

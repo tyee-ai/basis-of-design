@@ -135,12 +135,13 @@ The first time a browser loads the app, if that browser still has site BoDs unde
 
 Every page, and every API route that reads or writes site BoDs or the equipment catalog, requires a configured account. There is no signup and no password reset. **Log out** in the sidebar returns to the sign-in page.
 
-The server compares each password to its own scrypt hash. Passwords are not in the client bundle. `docker compose` sets both accounts so they work without an extra env file:
+The server compares each password to its own scrypt hash. Passwords are not in the client bundle. `docker compose` sets all three accounts so they work without an extra env file:
 
 - `BOD_AUTH_USERNAME` (default `!nfr4`) and `BOD_AUTH_PASSWORD_HASH`
 - `BOD_AUTH_USERNAME_2` (default `tpm`) and `BOD_AUTH_PASSWORD_HASH_2`
+- `BOD_AUTH_USERNAME_3` (default `drew`) and `BOD_AUTH_PASSWORD_HASH_3`
 
-Override any value from an untracked `.env`. Names and placeholders are in [`.env.example`](.env.example). Generate a replacement hash with `python3 scripts/hash-auth-password.py` (the password is read from stdin). A wrong password for either account is rejected. The original account is unchanged.
+Override any value from an untracked `.env`. Names and placeholders are in [`.env.example`](.env.example). Generate a replacement hash with `python3 scripts/hash-auth-password.py` (the password is read from stdin). A wrong password for any account is rejected. The original account and the `tpm` account are unchanged.
 
 If `BOD_AUTH_SESSION_SECRET` is unset, the server creates `auth-session-secret` in the data directory. Log out clears the cookie and bumps `auth-session-epoch` in that same directory so a copied cookie stops working. Existing files under `site-bods/` and `equipment-catalog.json` are left in place.
 
@@ -151,13 +152,14 @@ docker build -t bod-workspace:local ./app
 docker run --rm -e BOD_HTTPS_PORT=7443 \
   -e BOD_AUTH_USERNAME -e BOD_AUTH_PASSWORD_HASH \
   -e BOD_AUTH_USERNAME_2 -e BOD_AUTH_PASSWORD_HASH_2 \
+  -e BOD_AUTH_USERNAME_3 -e BOD_AUTH_PASSWORD_HASH_3 \
   -p 8080:80 -p 7443:443 \
   -v "$(pwd)/certs:/etc/nginx/certs:ro" \
   -v "$(pwd)/data:/var/lib/bod" \
   bod-workspace:local
 ```
 
-`docker compose up` already passes those variables. A raw `docker run` needs them in the shell. Omit the `_2` pair to run with only the original account. Do not put a password on the command line if it would land in shell history; export the hash instead.
+`docker compose up` already passes those variables. A raw `docker run` needs them in the shell. Omit `_2` and `_3` to run with only the original account. Do not put a password on the command line if it would land in shell history; export the hash instead.
 
 | Area | Route | What it does |
 | --- | --- | --- |
