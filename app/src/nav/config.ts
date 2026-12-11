@@ -67,7 +67,6 @@ export const NAV_ITEMS: NavItem[] = [
     })),
   },
   { to: '/sites', label: 'Site BoDs' },
-  { to: '/reachability', label: 'Reachability' },
   {
     to: '/standards',
     label: 'Standards',

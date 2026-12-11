@@ -171,6 +171,7 @@ export function normalizeSiteBod(
     templateId: asString(raw.templateId, defaultTemplateId) || defaultTemplateId,
     name: asString(raw.name, base.name),
     preparedBy: asString(raw.preparedBy, ''),
+    loginUser: asString(raw.loginUser, ''),
     projectType: asListed(raw.projectType, PROJECT_TYPES),
     projectDetail: asString(raw.projectDetail, ''),
     targetUse: asListed(raw.targetUse, TARGET_USES),

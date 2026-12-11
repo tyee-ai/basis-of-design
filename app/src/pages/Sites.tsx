@@ -105,6 +105,7 @@ export function Sites() {
                     {s.suCount ? ` · ${s.suCount} SU` : ''}
                     {s.powerBudgetMw ? ` · ${s.powerBudgetMw} MW` : ''}
                   </p>
+                  <p>Login user: {s.loginUser}</p>
                   <p style={{ marginTop: '0.25rem' }}>
                     Template: {templateName(s.templateId)}
                     {isDocx && s.artifactFileName

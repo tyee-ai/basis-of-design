@@ -382,6 +382,7 @@ function coverBlocks(site: SiteBod): BodBlock[] {
       pair('Primary platform', '{{PRIMARY_PLATFORM}}'),
       pair('Integrator / OEM build', integratorCell(site)),
       pair('Prepared by', text(site.preparedBy)),
+      pair('Login user', text(site.loginUser)),
       pair('Issued to', ''),
       pair('Revision / date', revisionCell(site)),
       pair('Status', STATUS_WORDS),

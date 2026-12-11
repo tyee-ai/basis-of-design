@@ -104,7 +104,7 @@ function intro(site: SiteBod, audience: string): PackageSection {
     blocks: [
       {
         kind: 'p',
-        text: `${site.name || 'Untitled'} (${site.siteCode || 'no site code'}) · ${site.location || 'no location'}. Audience: ${audience}. Revision: ${revision}. ${approved} Generated from the saved site record. Imported Word files are not converted.`,
+        text: `${site.name || 'Untitled'} (${site.siteCode || 'no site code'}) · ${site.location || 'no location'}. Audience: ${audience}. Revision: ${revision}. ${approved} Login user: ${site.loginUser.trim()}. Generated from the saved site record. Imported Word files are not converted.`,
       },
     ],
   };

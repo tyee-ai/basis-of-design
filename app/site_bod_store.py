@@ -2094,6 +2094,8 @@ def _present_site(record: dict) -> dict:
     ):
         out["status"] = "issued"
         out["approvedAt"] = ""
+    login_user = out.get("loginUser")
+    out["loginUser"] = login_user if isinstance(login_user, str) else ""
     return out
 
 
@@ -2116,6 +2118,13 @@ def _enforce_approval(record: dict) -> None:
 def _prepare_record(site: dict, site_id: str) -> dict:
     record = dict(site)
     record.pop("artifactBinaryBase64", None)
+    for secret in ("password", "passwordHash", "passwd"):
+        record.pop(secret, None)
+    login_user = record.get("loginUser")
+    if isinstance(login_user, str):
+        record["loginUser"] = login_user
+    else:
+        record.pop("loginUser", None)
     record["id"] = site_id
     for key in _DOC_URL_KEYS:
         record[key] = _documentation_url(record.get(key), reject=True)

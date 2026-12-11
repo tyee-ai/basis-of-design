@@ -485,6 +485,52 @@ class StoreTests(unittest.TestCase):
             {row["id"] for row in canonical_failures(self._approved(status="draft"))},
         )
 
+    def test_login_user_missing_on_old_records_and_not_invented(self) -> None:
+        folder = Path(self.tmp.name) / "site-bods" / "bod-old-login"
+        folder.mkdir(parents=True)
+        record_path = folder / "record.json"
+        record_path.write_text(
+            json.dumps({"id": "bod-old-login", "name": "Before login user", "siteCode": "OLD4"})
+            + "\n",
+            encoding="utf-8",
+        )
+        before = record_path.read_bytes()
+        opened = SiteBodStore(self.tmp.name).snapshot()
+        old = next(row for row in opened["siteBods"] if row["id"] == "bod-old-login")
+        self.assertEqual(old["name"], "Before login user")
+        self.assertEqual(old["loginUser"], "")
+        self.assertEqual(record_path.read_bytes(), before)
+        self.assertNotIn("loginUser", json.loads(before))
+
+        rejected = self.store.upsert(
+            "bod-login-bad",
+            {"name": "Bad login", "loginUser": 12, "password": "do-not-store-this"},
+            artifact=None,
+            rack=None,
+        )
+        self.assertEqual(rejected["siteBod"]["loginUser"], "")
+        rejected_text = (
+            Path(self.tmp.name) / "site-bods" / "bod-login-bad" / "record.json"
+        ).read_text(encoding="utf-8")
+        self.assertNotIn("loginUser", json.loads(rejected_text))
+        self.assertNotIn("do-not-store-this", rejected_text)
+        self.assertNotIn("password", rejected_text)
+
+        kept = self.store.upsert(
+            "bod-login-kept",
+            {"name": "Kept login", "loginUser": "tpm"},
+            artifact=None,
+            rack=None,
+        )
+        self.assertEqual(kept["siteBod"]["loginUser"], "tpm")
+        kept_disk = json.loads(
+            (Path(self.tmp.name) / "site-bods" / "bod-login-kept" / "record.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        self.assertEqual(kept_disk["loginUser"], "tpm")
+        self.assertNotIn("password", kept_disk)
+
     def test_project_documentation_urls_persist_and_older_records_stay_empty(self) -> None:
         saved = self.store.upsert(
             "bod-docs",
@@ -2131,6 +2177,101 @@ class ApiTests(unittest.TestCase):
         self.assertNotIn("Cedar Ridge BoD", record)
         self.assertNotIn("Cedar_Ridge_BoD", record)
         self.assertIn("Northwind Platform", record)
+
+    def test_put_stores_signed_in_username(self) -> None:
+        secret = "do-not-store-this-password"
+        site_id = "bod-login-user"
+        body = json.dumps(
+            {
+                "siteBod": {
+                    "id": site_id,
+                    "name": "Login stamp",
+                    "siteCode": "LGN",
+                    "loginUser": "drew",
+                    "password": secret,
+                }
+            }
+        ).encode("utf-8")
+        with self._open(
+            self.base + f"/api/site-bods/{site_id}",
+            data=body,
+            method="PUT",
+            headers={"Content-Type": "application/json"},
+        ) as res:
+            saved = json.loads(res.read().decode("utf-8"))
+        self.assertEqual(saved["siteBod"]["loginUser"], "tester")
+        self.assertNotIn("password", saved["siteBod"])
+        record_path = Path(self.tmp.name) / "site-bods" / site_id / "record.json"
+        raw = record_path.read_text(encoding="utf-8")
+        stored = json.loads(raw)
+        self.assertEqual(stored["loginUser"], "tester")
+        self.assertNotIn(secret, raw)
+        self.assertNotIn("drew", raw)
+        self.assertNotIn("password", stored)
+
+        with self._open(
+            self.base + f"/api/site-bods/{site_id}/rename",
+            data=json.dumps({"name": "Login stamp renamed"}).encode("utf-8"),
+            method="POST",
+            headers={"Content-Type": "application/json"},
+        ) as res:
+            renamed = json.loads(res.read().decode("utf-8"))
+        self.assertEqual(renamed["siteBod"]["name"], "Login stamp renamed")
+        self.assertEqual(renamed["siteBod"]["loginUser"], "tester")
+
+        os.environ["BOD_AUTH_USERNAME_2"] = "tpm"
+        os.environ["BOD_AUTH_PASSWORD_HASH_2"] = auth.format_password_hash(
+            "tpm-secret",
+            salt=b"testsalt-value!!",
+            n=1024,
+        )
+        login = urllib.request.Request(
+            self.base + "/api/login",
+            data=json.dumps({"username": "tpm", "password": "tpm-secret"}).encode(),
+            method="POST",
+            headers={"Content-Type": "application/json"},
+        )
+        with urllib.request.urlopen(login) as res:
+            cookie = (res.headers.get("Set-Cookie") or "").split(";", 1)[0]
+        edit = json.dumps(
+            {
+                "siteBod": {
+                    "id": site_id,
+                    "name": "Login stamp renamed",
+                    "siteCode": "LGN",
+                    "loginUser": "drew",
+                    "password": secret,
+                }
+            }
+        ).encode("utf-8")
+        request = urllib.request.Request(
+            self.base + f"/api/site-bods/{site_id}",
+            data=edit,
+            method="PUT",
+            headers={"Cookie": cookie, "Content-Type": "application/json"},
+        )
+        with urllib.request.urlopen(request) as res:
+            edited = json.loads(res.read().decode("utf-8"))
+        self.assertEqual(edited["siteBod"]["loginUser"], "tpm")
+        edited_raw = record_path.read_text(encoding="utf-8")
+        self.assertEqual(json.loads(edited_raw)["loginUser"], "tpm")
+        self.assertNotIn(secret, edited_raw)
+        self.assertNotIn("drew", edited_raw)
+
+        old_folder = Path(self.tmp.name) / "site-bods" / "bod-old-login"
+        old_folder.mkdir(parents=True)
+        old_path = old_folder / "record.json"
+        old_path.write_text(
+            json.dumps({"id": "bod-old-login", "name": "Before login user", "siteCode": "OLD4"})
+            + "\n",
+            encoding="utf-8",
+        )
+        before = old_path.read_bytes()
+        with self._open(self.base + "/api/site-bods") as res:
+            snap = json.loads(res.read().decode("utf-8"))
+        old = next(row for row in snap["siteBods"] if row["id"] == "bod-old-login")
+        self.assertEqual(old["loginUser"], "")
+        self.assertEqual(old_path.read_bytes(), before)
 
 
 if __name__ == "__main__":

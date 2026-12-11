@@ -294,6 +294,26 @@ p {
   background: var(--accent-soft);
 }
 
+.nav-reachability {
+  display: block;
+  padding: 0.55rem 0.7rem;
+  border-radius: var(--radius);
+  color: var(--ink);
+  text-decoration: none;
+  font-weight: 500;
+  font-size: 0.95rem;
+}
+
+.nav-reachability:hover {
+  background: var(--accent-soft);
+  text-decoration: none;
+}
+
+.nav-reachability.active {
+  background: var(--accent);
+  color: #fff;
+}
+
 .session-gate {
   min-height: 100vh;
   display: grid;

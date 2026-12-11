@@ -51,6 +51,7 @@ const KNOWN_SITE_KEYS = new Set([
   'templateId',
   'name',
   'preparedBy',
+  'loginUser',
   'siteCode',
   'location',
   'powerBudgetMw',
@@ -410,6 +411,7 @@ export function buildDistributionReport(
   addText(identity, 'Template id', site.templateId);
   addText(identity, 'Project / BoD name', site.name);
   addText(identity, 'Prepared by', site.preparedBy);
+  identity.push({ label: 'Login user', value: text(site.loginUser) });
   addText(identity, 'Project scope', (site as SiteBod & { projectScope?: unknown }).projectScope);
   pushSection(sections, 'Site Project Name', [fieldsPart(undefined, identity)]);
 

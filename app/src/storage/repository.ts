@@ -242,6 +242,7 @@ function migrateSiteBods(siteBods: SiteBod[]): SiteBod[] {
       ...platform,
       name: textField(s.name),
       preparedBy: textField(s.preparedBy),
+      loginUser: textField(s.loginUser),
       projectType: choiceField(s.projectType, PROJECT_TYPES),
       projectDetail: textField(s.projectDetail),
       targetUse: choiceField(s.targetUse, TARGET_USES),

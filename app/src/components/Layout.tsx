@@ -135,6 +135,12 @@ export function Layout() {
           <button type="button" className="nav-logout" onClick={() => void onLogout()}>
             Log out
           </button>
+          <NavLink
+            to="/reachability"
+            className={({ isActive }) => (isActive ? 'nav-reachability active' : 'nav-reachability')}
+          >
+            Reachability
+          </NavLink>
         </div>
         <div className="sidebar-foot">
           <div>Site BoDs and catalog on this server</div>

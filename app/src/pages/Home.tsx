@@ -91,6 +91,7 @@ export function Home() {
                   {s.location || '—'} · {s.gpuFamily} · {s.suCount} SU
                   {s.suCount === 1 ? '' : 's'} · {s.powerBudgetMw} MW
                 </p>
+                <p>Login user: {s.loginUser}</p>
               </div>
               <span className="mono">{s.siteCode || s.id}</span>
             </Link>
