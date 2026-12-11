@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Print a scrypt hash for BOD_AUTH_PASSWORD_HASH.
+"""Print a scrypt hash for BOD_AUTH_PASSWORD_HASH or BOD_AUTH_PASSWORD_HASH_2.
 
 Reads one password from stdin. The password is not written anywhere; stdout
 receives only the hash.

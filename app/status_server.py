@@ -249,16 +249,16 @@ class Handler(BaseHTTPRequestHandler):
             self._json(401, {"error": "invalid_credentials"})
             return
         try:
-            ok = auth.check_login(body.get("username"), body.get("password"))
+            user = auth.authenticated_username(body.get("username"), body.get("password"))
         except Exception:
-            ok = False
-        if not ok:
+            user = None
+        if not user:
             self._json(401, {"error": "invalid_credentials"})
             return
         self._json(
             200,
-            {"ok": True, "username": auth.configured_username()},
-            set_cookie=auth.session_cookie(auth.issue_token(), secure=self._secure()),
+            {"ok": True, "username": user},
+            set_cookie=auth.session_cookie(auth.issue_token(user), secure=self._secure()),
         )
 
     def _logout(self) -> None:
@@ -485,8 +485,11 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main() -> None:
-    if auth.configured():
+    account_count = len(auth.configured_accounts())
+    if account_count == 1:
         print("bod auth: single-account login enabled", flush=True)
+    elif account_count > 1:
+        print(f"bod auth: login enabled ({account_count} accounts)", flush=True)
     else:
         print(
             "bod auth: login disabled; set BOD_AUTH_USERNAME and BOD_AUTH_PASSWORD_HASH",

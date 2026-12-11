@@ -51,6 +51,8 @@ For `npm run dev`, run the API beside Vite so `/api` is proxied to it. Set the s
 BOD_DATA_DIR=../data \
 BOD_AUTH_USERNAME='replace-with-username' \
 BOD_AUTH_PASSWORD_HASH='scrypt:16384:8:1:replace-with-salt:replace-with-hash' \
+BOD_AUTH_USERNAME_2='tpm' \
+BOD_AUTH_PASSWORD_HASH_2='scrypt:16384:8:1:replace-with-salt:replace-with-hash' \
 python3 status_server.py
 ```
 
@@ -67,4 +69,4 @@ python3 status_server.py
 | Standards & defaults | `/standards` → section pages | Network Plane Naming, SU Baseline, Data Center Cooling, Power, Equipment catalog, Workflow |
 | Rack types matrix | `/rack-types?site=` | Foundation §3 columns by rack role |
 
-The equipment catalog is stored on the server next to site BoDs (`equipment-catalog.json`). Approval needs a name and a time, and the server rejects it while validation failures remain. Pages and `/api` require the shared login (`BOD_AUTH_USERNAME` / `BOD_AUTH_PASSWORD_HASH`).
+The equipment catalog is stored on the server next to site BoDs (`equipment-catalog.json`). Approval needs a name and a time, and the server rejects it while validation failures remain. Pages and `/api` require a configured login (`BOD_AUTH_USERNAME` / `BOD_AUTH_PASSWORD_HASH`, and optionally `BOD_AUTH_USERNAME_2` / `BOD_AUTH_PASSWORD_HASH_2`).

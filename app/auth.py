@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Single-account session gate.
+"""Session gate for the shared login and one optional second account.
 
-The password is compared to BOD_AUTH_PASSWORD_HASH (a scrypt hash). This module
-never logs the password, the hash, or the session signing key.
+Passwords are compared to scrypt hashes (BOD_AUTH_PASSWORD_HASH and
+BOD_AUTH_PASSWORD_HASH_2). This module never logs a password, a hash, or the
+session signing key.
 """
 
 from __future__ import annotations
@@ -26,7 +27,15 @@ _secrets: dict[str, bytes] = {}
 _epochs: dict[str, int] = {}
 
 
+# Primary account, then the optional second account. Order is the scrypt order.
+_ACCOUNT_ENV = (
+    ("BOD_AUTH_USERNAME", "BOD_AUTH_PASSWORD_HASH"),
+    ("BOD_AUTH_USERNAME_2", "BOD_AUTH_PASSWORD_HASH_2"),
+)
+
+
 def configured_username() -> str:
+    """Primary account name. Empty when that account is unset."""
     return os.environ.get("BOD_AUTH_USERNAME", "").strip()
 
 
@@ -34,8 +43,19 @@ def password_hash() -> str:
     return os.environ.get("BOD_AUTH_PASSWORD_HASH", "").strip()
 
 
+def configured_accounts() -> list[tuple[str, str]]:
+    """Accounts that have both a username and a parseable scrypt hash."""
+    accounts: list[tuple[str, str]] = []
+    for user_key, hash_key in _ACCOUNT_ENV:
+        username = os.environ.get(user_key, "").strip()
+        hashed = os.environ.get(hash_key, "").strip()
+        if username and parse_hash(hashed) is not None:
+            accounts.append((username, hashed))
+    return accounts
+
+
 def configured() -> bool:
-    return bool(configured_username()) and parse_hash(password_hash()) is not None
+    return bool(configured_accounts())
 
 
 def session_ttl() -> int:
@@ -109,8 +129,8 @@ def format_password_hash(
     return f"scrypt:{n}:{r}:{p}:{_b64e(salt)}:{_b64e(digest)}"
 
 
-def verify_password(password: str) -> bool:
-    parsed = parse_hash(password_hash())
+def _verify_hash(spec: str, password: str) -> bool:
+    parsed = parse_hash(spec)
     if parsed is None:
         return False
     n, r, p, salt, expected = parsed
@@ -128,21 +148,53 @@ def verify_password(password: str) -> bool:
     return hmac.compare_digest(got, expected)
 
 
-def check_login(username_value: object, password_value: object) -> bool:
-    """Always runs scrypt when a hash is configured, including on a bad username."""
+def verify_password(password: str) -> bool:
+    """True when `password` matches the primary account hash."""
+    return _verify_hash(password_hash(), password)
+
+
+def _username_matches(presented: object, expected: str) -> bool:
+    if not isinstance(presented, str) or not expected or len(presented) > 256:
+        return False
+    return hmac.compare_digest(
+        hashlib.sha256(presented.encode("utf-8")).digest(),
+        hashlib.sha256(expected.encode("utf-8")).digest(),
+    )
+
+
+def _canonical_username(presented: str) -> str | None:
+    found: str | None = None
+    for username, _hashed in configured_accounts():
+        if _username_matches(presented, username):
+            found = username
+    return found
+
+
+def authenticated_username(username_value: object, password_value: object) -> str | None:
+    """Return the account name that matches, or None.
+
+    Always runs scrypt for every configured hash, including on a bad username
+    or a password that belongs to the other account. Does not return early.
+    """
     if isinstance(password_value, str) and len(password_value) <= 1024:
         candidate = password_value
     else:
         candidate = "\0"
-    password_ok = verify_password(candidate)
-    expected = configured_username()
-    user_ok = False
-    if isinstance(username_value, str) and expected and len(username_value) <= 256:
-        user_ok = hmac.compare_digest(
-            hashlib.sha256(username_value.encode("utf-8")).digest(),
-            hashlib.sha256(expected.encode("utf-8")).digest(),
-        )
-    return bool(password_ok and user_ok)
+    matched: str | None = None
+    for user_key, hash_key in _ACCOUNT_ENV:
+        username = os.environ.get(user_key, "").strip()
+        hashed = os.environ.get(hash_key, "").strip()
+        if parse_hash(hashed) is None:
+            continue
+        password_ok = _verify_hash(hashed, candidate)
+        if username and password_ok and _username_matches(username_value, username):
+            matched = username
+    return matched
+
+
+def check_login(username_value: object, password_value: object) -> bool:
+    """Always runs scrypt when a hash is configured, including on a bad username."""
+    return authenticated_username(username_value, password_value) is not None
 
 
 def _file_secret() -> bytes:
@@ -221,10 +273,16 @@ def bump_session_epoch() -> None:
         _epochs[key] = nxt
 
 
-def issue_token() -> str:
-    user = configured_username()
-    if not user or not configured():
+def issue_token(username: str | None = None) -> str:
+    accounts = configured_accounts()
+    if not accounts:
         raise RuntimeError("auth is not configured")
+    if username is None:
+        user = accounts[0][0]
+    else:
+        user = _canonical_username(username)
+        if user is None:
+            raise RuntimeError("auth is not configured")
     payload = {"u": user, "exp": int(time.time()) + session_ttl(), "g": session_epoch()}
     body = _b64e(json.dumps(payload, separators=(",", ":")).encode("utf-8"))
     sig = hmac.new(session_secret(), body.encode("ascii"), hashlib.sha256).digest()
@@ -267,15 +325,7 @@ def user_from_token(token: str) -> str | None:
         return None
     if exp <= int(time.time()) or generation != session_epoch():
         return None
-    expected_user = configured_username()
-    if not expected_user:
-        return None
-    if not hmac.compare_digest(
-        hashlib.sha256(user.encode("utf-8")).digest(),
-        hashlib.sha256(expected_user.encode("utf-8")).digest(),
-    ):
-        return None
-    return expected_user
+    return _canonical_username(user)
 
 
 def user_from_cookie(header: str | None) -> str | None:
