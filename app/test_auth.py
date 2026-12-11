@@ -28,6 +28,8 @@ class AuthTests(unittest.TestCase):
         os.environ["BOD_DATA_DIR"] = self.tmp.name
         os.environ["BOD_AUTH_USERNAME"] = "tester"
         os.environ["BOD_AUTH_PASSWORD_HASH"] = _hash("tester-secret")
+        os.environ.pop("BOD_AUTH_USERNAME_2", None)
+        os.environ.pop("BOD_AUTH_PASSWORD_HASH_2", None)
         os.environ["BOD_AUTH_SESSION_SECRET"] = "test-session-secret"
         os.environ["BOD_AUTH_SESSION_TTL_SEC"] = "43200"
         status_server.configure_store(SiteBodStore(self.tmp.name))
@@ -150,6 +152,62 @@ class AuthTests(unittest.TestCase):
             self.assertNotIn(b"tester-secret", secret.read_bytes())
         finally:
             os.environ["BOD_AUTH_SESSION_SECRET"] = "test-session-secret"
+
+    def test_second_account_signs_in_beside_the_first(self) -> None:
+        os.environ["BOD_AUTH_USERNAME_2"] = "tpm"
+        os.environ["BOD_AUTH_PASSWORD_HASH_2"] = _hash("second-secret")
+        code, payload, cookie = self._login("tester", "tester-secret")
+        self.assertEqual(code, 200)
+        self.assertEqual(payload["username"], "tester")
+        self.assertNotIn("tester-secret", json.dumps(payload))
+        self.assertNotIn("second-secret", cookie)
+        session = cookie.split(";", 1)[0]
+        code, body, _ = self._call("/api/session", cookie=session)
+        self.assertEqual(code, 200)
+        self.assertEqual(body["username"], "tester")
+
+        code, payload, cookie = self._login("tpm", "second-secret")
+        self.assertEqual(code, 200)
+        self.assertEqual(payload["username"], "tpm")
+        self.assertNotIn("second-secret", json.dumps(payload))
+        self.assertNotIn("second-secret", cookie)
+        session = cookie.split(";", 1)[0]
+        code, body, _ = self._call("/api/session", cookie=session)
+        self.assertEqual(code, 200)
+        self.assertEqual(body["username"], "tpm")
+        code, catalog, _ = self._call("/api/equipment-catalog", cookie=session)
+        self.assertEqual(code, 200)
+        self.assertEqual(catalog["items"], [])
+
+        for username, password in (
+            ("tester", "not-the-password"),
+            ("tpm", "not-the-password"),
+            ("tester", "second-secret"),
+            ("tpm", "tester-secret"),
+            ("someone", "tester-secret"),
+            ("someone", "second-secret"),
+        ):
+            code, payload, cookie = self._login(username, password)
+            self.assertEqual(code, 401, username)
+            self.assertEqual(payload, {"error": "invalid_credentials"})
+            self.assertEqual(cookie, "")
+            self.assertNotIn(password, json.dumps(payload))
+
+        self.assertEqual(auth.user_from_token(auth.issue_token()), "tester")
+        self.assertEqual(auth.user_from_token(auth.issue_token("tpm")), "tpm")
+        with self.assertRaises(RuntimeError):
+            auth.issue_token("nobody")
+
+    def test_bad_second_hash_leaves_the_first_account(self) -> None:
+        os.environ["BOD_AUTH_USERNAME_2"] = "tpm"
+        os.environ["BOD_AUTH_PASSWORD_HASH_2"] = "not-a-hash"
+        code, payload, _ = self._login("tester", "tester-secret")
+        self.assertEqual(code, 200)
+        self.assertEqual(payload["username"], "tester")
+        code, payload, cookie = self._login("tpm", "tester-secret")
+        self.assertEqual(code, 401)
+        self.assertEqual(payload, {"error": "invalid_credentials"})
+        self.assertEqual(cookie, "")
 
 
 if __name__ == "__main__":

@@ -133,9 +133,14 @@ The first time a browser loads the app, if that browser still has site BoDs unde
 
 ### Login
 
-Every page, and every API route that reads or writes site BoDs or the equipment catalog, requires the single shared account. There is no signup and no password reset. **Log out** in the sidebar returns to the sign-in page.
+Every page, and every API route that reads or writes site BoDs or the equipment catalog, requires a configured account. There is no signup and no password reset. **Log out** in the sidebar returns to the sign-in page.
 
-The server compares the password to a scrypt hash (`BOD_AUTH_PASSWORD_HASH`). The password is not in the client bundle. `docker compose` sets `BOD_AUTH_USERNAME` (default `!nfr4`) and the hash so that account works without an extra env file. Override either value from an untracked `.env`. Names and placeholders are in [`.env.example`](.env.example). Generate a replacement hash with `python3 scripts/hash-auth-password.py` (the password is read from stdin).
+The server compares each password to its own scrypt hash. Passwords are not in the client bundle. `docker compose` sets both accounts so they work without an extra env file:
+
+- `BOD_AUTH_USERNAME` (default `!nfr4`) and `BOD_AUTH_PASSWORD_HASH`
+- `BOD_AUTH_USERNAME_2` (default `tpm`) and `BOD_AUTH_PASSWORD_HASH_2`
+
+Override any value from an untracked `.env`. Names and placeholders are in [`.env.example`](.env.example). Generate a replacement hash with `python3 scripts/hash-auth-password.py` (the password is read from stdin). A wrong password for either account is rejected. The original account is unchanged.
 
 If `BOD_AUTH_SESSION_SECRET` is unset, the server creates `auth-session-secret` in the data directory. Log out clears the cookie and bumps `auth-session-epoch` in that same directory so a copied cookie stops working. Existing files under `site-bods/` and `equipment-catalog.json` are left in place.
 
@@ -145,13 +150,14 @@ Equivalent without compose:
 docker build -t bod-workspace:local ./app
 docker run --rm -e BOD_HTTPS_PORT=7443 \
   -e BOD_AUTH_USERNAME -e BOD_AUTH_PASSWORD_HASH \
+  -e BOD_AUTH_USERNAME_2 -e BOD_AUTH_PASSWORD_HASH_2 \
   -p 8080:80 -p 7443:443 \
   -v "$(pwd)/certs:/etc/nginx/certs:ro" \
   -v "$(pwd)/data:/var/lib/bod" \
   bod-workspace:local
 ```
 
-`docker compose up` already passes those two variables. A raw `docker run` needs them in the shell. Do not put the password on the command line if it would land in shell history; export the hash instead.
+`docker compose up` already passes those variables. A raw `docker run` needs them in the shell. Omit the `_2` pair to run with only the original account. Do not put a password on the command line if it would land in shell history; export the hash instead.
 
 | Area | Route | What it does |
 | --- | --- | --- |
@@ -164,7 +170,7 @@ docker run --rm -e BOD_HTTPS_PORT=7443 \
 | Standards | `/standards/...` | Network Plane Naming, SU Baseline by GPU Family, Data Center Cooling, Power, Equipment catalog, Workflow |
 | Rack types | `/rack-types` | Rack-type summary matrix per site (foundation §3) |
 
-The equipment catalog is `./data/equipment-catalog.json` (same host directory as the site BoDs), so a container recreate keeps it. Approval records a name and a time and is refused while validation failures remain. Opening the app requires the shared login above.
+The equipment catalog is `./data/equipment-catalog.json` (same host directory as the site BoDs), so a container recreate keeps it. Approval records a name and a time and is refused while validation failures remain. Opening the app requires one of the logins above.
 
 ## Repo layout
 
