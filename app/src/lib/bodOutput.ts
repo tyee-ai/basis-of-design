@@ -655,6 +655,7 @@ function facilityBlocks(site: SiteBod, rack: RackTypeMatrix | undefined): BodBlo
       pair('Planning liquid kW / rack', liquid),
       pair('Planning flow', '{{FLOW_LPM}} L/min at design inlet or [TBD]'),
       pair('Air path (residual / air racks)', '{{AIR_PATH_NOTES}}'),
+      pair('Cooling notes', text(site.coolingNotes)),
     ]),
     heading(2, '2.4–2.6 Air, Electrical, Layout'),
     para(airElectrical),

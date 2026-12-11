@@ -1946,6 +1946,7 @@ def _ensure_cooling_site(out: dict) -> None:
         "rdhxConnectorType",
         "airInletTemperature",
         "airCfmRequirements",
+        "coolingNotes",
     ):
         if not isinstance(out.get(key), str):
             out[key] = ""

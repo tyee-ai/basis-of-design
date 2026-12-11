@@ -119,6 +119,8 @@ export interface SiteCoolingImplementation {
   airInletTemperature: string;
   /** Air-cooling CFM requirements. Empty until filled. */
   airCfmRequirements: string;
+  /** Optional note on Cooling - Site Implementation. Empty on older records. */
+  coolingNotes: string;
 }
 
 /** Locked project vendors by CDU topology (standards / site fill). */

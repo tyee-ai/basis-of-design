@@ -78,6 +78,7 @@ export function emptySiteCoolingFields(): SiteCoolingImplementation {
     rdhxPowerFeed: '',
     airInletTemperature: '',
     airCfmRequirements: '',
+    coolingNotes: '',
   };
 }
 
@@ -103,5 +104,6 @@ export function readSiteCoolingFields(raw: object): SiteCoolingImplementation {
     rdhxPowerFeed: coolingFeed(row.rdhxPowerFeed),
     airInletTemperature: coolingText(row.airInletTemperature),
     airCfmRequirements: coolingText(row.airCfmRequirements),
+    coolingNotes: coolingText(row.coolingNotes),
   };
 }

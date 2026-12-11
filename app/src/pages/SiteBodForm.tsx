@@ -1794,6 +1794,14 @@ function SiteBodEditor() {
                 onChange={(e) => set('airCfmRequirements', e.target.value)}
               />
             </div>
+            <div className="field span-3 optional">
+              <label htmlFor="coolingNotes">Notes</label>
+              <input
+                id="coolingNotes"
+                value={form.coolingNotes}
+                onChange={(e) => set('coolingNotes', e.target.value)}
+              />
+            </div>
           </div>
         </FormPanel>
 
