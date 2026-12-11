@@ -1325,6 +1325,7 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(site["rdhxPowerFeed"], "")
         self.assertEqual(site["airInletTemperature"], "")
         self.assertEqual(site["airCfmRequirements"], "")
+        self.assertEqual(site["coolingNotes"], "")
         on_disk = json.loads(
             (Path(self.tmp.name) / "site-bods" / "bod-old-cool" / "record.json").read_text(
                 encoding="utf-8"
@@ -1334,6 +1335,7 @@ class StoreTests(unittest.TestCase):
         self.assertIsNone(on_disk["coolantInletC"])
         self.assertEqual(on_disk["inRackCduVendors"], "")
         self.assertEqual(on_disk["airCfmRequirements"], "")
+        self.assertEqual(on_disk["coolingNotes"], "")
 
     def test_cooling_site_fields_round_trip(self) -> None:
         payload = {
@@ -1357,6 +1359,7 @@ class StoreTests(unittest.TestCase):
             "rdhxPowerFeed": "top",
             "airInletTemperature": "18-27",
             "airCfmRequirements": "12000 CFM",
+            "coolingNotes": "Rear door only on the expansion row.",
         }
         saved = self.store.upsert("bod-cool", payload, artifact=None, rack=None)
         site = saved["siteBod"]
@@ -1383,6 +1386,7 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(found["cduHoseLength"], "2 m")
         self.assertEqual(found["rdhxLiquidFeed"], "bottom")
         self.assertEqual(found["airInletTemperature"], "18-27")
+        self.assertEqual(found["coolingNotes"], "Rear door only on the expansion row.")
 
     def test_gpu_count_requires_known_family(self) -> None:
         base = {

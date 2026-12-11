@@ -250,6 +250,13 @@ eq(tableValue(emptyDoc, 'Expansion'), '', 'expansion N/A stays off');
 eq(tableValue(emptyDoc, 'Expansion quantity'), '0', 'expansion quantity starts empty');
 eq(tableValue(emptyDoc, 'Expansion rack type'), '', 'expansion rack type starts empty');
 eq(tableValue(emptyDoc, 'Expansion cooling'), '', 'expansion cooling starts empty');
+eq(tableValue(emptyDoc, 'Cooling notes'), '', 'empty cooling note');
+const noted = saved({ coolingNotes: 'Leave the rear door clear.' });
+eq(tableValue(buildBodDocument(noted), 'Cooling notes'), 'Leave the rear door clear.', 'cooling note');
+assert(
+  distributionReportHtml(buildDistributionReport(noted)).includes('Leave the rear door clear.'),
+  'report lists the cooling note',
+);
 eq(
   tableValue(emptyDoc, 'Management network quantity management switch to management aggregation'),
   '',

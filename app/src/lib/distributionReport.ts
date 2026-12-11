@@ -76,6 +76,7 @@ const KNOWN_SITE_KEYS = new Set([
   'cduTopology',
   'airInletTemperature',
   'airCfmRequirements',
+  'coolingNotes',
   'status',
   'approvedBy',
   'approvedAt',
@@ -521,6 +522,7 @@ export function buildDistributionReport(
   addText(cooling, 'CDU topology', site.cduTopology);
   addText(cooling, 'Inlet temperature', site.airInletTemperature);
   addText(cooling, 'CFM requirements', site.airCfmRequirements);
+  addText(cooling, 'Notes', site.coolingNotes);
   pushSection(sections, 'Cooling - Site Implementation', [fieldsPart(undefined, cooling)]);
 
   const artifact: ReportField[] = [];
