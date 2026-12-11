@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Session gate for the shared login and one optional second account.
+"""Session gate for the shared login and optional extra accounts.
 
-Passwords are compared to scrypt hashes (BOD_AUTH_PASSWORD_HASH and
-BOD_AUTH_PASSWORD_HASH_2). This module never logs a password, a hash, or the
-session signing key.
+Passwords are compared to scrypt hashes (BOD_AUTH_PASSWORD_HASH,
+BOD_AUTH_PASSWORD_HASH_2, and BOD_AUTH_PASSWORD_HASH_3). This module never
+logs a password, a hash, or the session signing key.
 """
 
 from __future__ import annotations
@@ -27,10 +27,11 @@ _secrets: dict[str, bytes] = {}
 _epochs: dict[str, int] = {}
 
 
-# Primary account, then the optional second account. Order is the scrypt order.
+# Primary account, then optional extra accounts. Order is the scrypt order.
 _ACCOUNT_ENV = (
     ("BOD_AUTH_USERNAME", "BOD_AUTH_PASSWORD_HASH"),
     ("BOD_AUTH_USERNAME_2", "BOD_AUTH_PASSWORD_HASH_2"),
+    ("BOD_AUTH_USERNAME_3", "BOD_AUTH_PASSWORD_HASH_3"),
 )
 
 
